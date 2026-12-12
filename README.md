@@ -1,46 +1,38 @@
-# Rotor Isolation (Synaxis add-on)
+# Rotor Reaction Isolation
 
-Experimental add-on for Minecraft 1.21.1 / NeoForge 21.1.255 / Synaxis 1.6.3.
+Experimental Synaxis add-on for Minecraft 1.21.1 / NeoForge 21.1.255 / Synaxis 1.6.3.
 
-## What the option does
+> **Do not use version 0.1.0-alpha.** That build incorrectly unlocked the hinge's transverse angular axes and could make the rotor assembly behave as if it were detached. Version 0.2.0-alpha replaces that approach.
 
-The **Isolate transverse reaction** toggle is added to the settings page of the
-Synaxis **Dynamic Revolute Motor** only.
+## What the toggle does
 
-When enabled, the motor's physical constraint keeps the three linear axes
-locked but does not constrain the two angular axes transverse to the shaft.
-A substep PD stabilizer then applies correction torque to the rotor/companion
-body only. It removes the transverse angular reaction from the motor base while
-keeping the rotor frame aligned with the base. Rotation about the shaft remains
-free in normal operation and locked when Synaxis lock mode is active.
+The **Compensate transverse reaction** toggle is added to the control page of the Synaxis **Dynamic Revolute Motor**.
 
-This does **not** disable linear joint forces, gravity, aerodynamic forces, or
-the motor's axial counter-torque. The existing Synaxis counter-torque option
-continues to control the latter.
+The add-on does **not** replace or edit the motor's `GenericConstraintSpec`. Synaxis keeps its native revolute constraint and all of its normal locked axes: linear X/Y/Z and angular Y/Z, with angular X free for shaft rotation during normal operation (or locked by Synaxis lock mode).
 
-## Installation
+When enabled, the add-on reads the native joint's solved angular impulse after a physics step, keeps only the two transverse components (joint-frame Y/Z), converts that impulse into the base body's local coordinates, and applies the equal-and-opposite torque impulse to the motor base. The axial X component is deliberately left alone so the motor's axial reaction/counter-torque behavior remains controlled by Synaxis.
 
-1. Install NeoForge for Minecraft 1.21.1.
-2. Install Synaxis 1.6.3 and its required dependencies.
-3. Put `rotor-isolation-*.jar` into the `mods` folder on both client and server.
+Synaxis marks AFTER_STEP as read-only for force submission. Therefore, the compensation is queued and applied at the next BEFORE_CONTROLS phase. There is a one-physics-step response delay; this is not a same-step reactionless joint implementation.
 
-The add-on does not bundle Synaxis or its libraries.
+This does not cancel linear joint forces or aerodynamic forces on the rotor assembly. It only compensates the transverse angular reaction reported by the Dynamic Revolute Motor's native joint.
+
+## Compatibility
+
+- Minecraft 1.21.1
+- NeoForge 21.1.255
+- Synaxis 1.6.3
+- Java 21
+
+The add-on does not bundle Synaxis, Sable, or their libraries.
 
 ## Build
 
-Use Java 21 and Gradle 8.14.4:
+Use Java 21 and Gradle 8.14.4 or newer compatible with ModDevGradle 2.x.
 
-```bash
-gradle build
-```
+Run `gradle build` from the project directory.
 
-The GitHub Actions workflow builds the JAR on push, pull request, and manual
-workflow dispatch.
+GitHub Actions builds the JAR on push, pull request, and manual workflow dispatch.
 
-## Experimental status
+## Test status
 
-This first prototype changes the angular constraint axes and uses a one-sided
-PD stabilizer. It must be tested in a live world with the target Synaxis/Sable
-physics build. The stabilizer frequency and torque clamp are code constants
-at this stage; they may need tuning for the mass and inertia of a particular
-rotor assembly.
+The source was checked against the Synaxis 1.6.3 bytecode and the Rapier joint solver implementation. The JAR still requires an in-game physics test with the target NeoForge/Synaxis/Sable versions before it should be considered verified. In particular, test first with a backup world and a simple two-body hinge, then with the helicopter.

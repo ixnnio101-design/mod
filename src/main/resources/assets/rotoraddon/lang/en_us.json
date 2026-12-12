@@ -1,5 +1,5 @@
 {
   "ui.rotoraddon.group": "Rotor reaction isolation",
-  "ui.rotoraddon.isolate_off_axis_reaction": "Isolate transverse reaction",
-  "ui.rotoraddon.isolate_off_axis_reaction.tooltip": "Stops transverse angular reaction from being constrained into the motor base. A one-sided stabilizer holds the rotor frame aligned. Linear joint forces and axial motor reaction are not disabled."
+  "ui.rotoraddon.isolate_off_axis_reaction": "Compensate transverse reaction",
+  "ui.rotoraddon.isolate_off_axis_reaction.tooltip": "Keeps the native revolute hinge intact. Cancels the hinge's transverse angular impulse on the base; axial motor reaction is unchanged. Compensation is applied on the next physics step."
 }

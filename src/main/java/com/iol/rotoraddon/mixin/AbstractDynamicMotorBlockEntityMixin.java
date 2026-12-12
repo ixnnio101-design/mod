@@ -8,7 +8,7 @@ import com.verr1.synaxis.content.blocks.motor.DynamicRevoluteMotorBlockEntity;
 import com.verr1.synaxis.foundation.blockentity.CompanionPhysicsBlockEntity;
 import com.verr1.synaxis.foundation.blockentity.NetworkBlockEntityAccess;
 import com.verr1.synaxis.foundation.command.CommandRegistry;
-import com.verr1.synaxis.foundation.physics.constraint.ConstraintAxis;
+import com.verr1.synaxis.foundation.physics.constraint.ConstraintKey;
 import com.verr1.synaxis.foundation.physics.constraint.spec.GenericConstraintSpec;
 import com.verr1.synaxis.foundation.state.StateSchema;
 import com.verr1.synaxis.foundation.state.SyncTarget;
@@ -20,9 +20,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.EnumSet;
 import java.util.Optional;
 
 @Mixin(value = AbstractDynamicMotorBlockEntity.class, remap = false)
@@ -93,49 +91,6 @@ public abstract class AbstractDynamicMotorBlockEntityMixin implements RotorIsola
                 .command(RotorIsolationState.SET_ISOLATE_OFF_AXIS_REACTION);
     }
 
-    @Inject(method = "motorConstraintSpec", at = @At("RETURN"), cancellable = true, remap = false)
-    private void rotoraddon$changeConstraintAxes(
-            CompanionPhysicsBlockEntity.ResolvedBodies bodies,
-            CompanionPhysicsBlockEntity.ConnectionIntent intent,
-            com.verr1.synaxis.foundation.physics.control.motor.DynamicMotorConfig config,
-            boolean lockActive,
-            double lockAngle,
-            double speed,
-            CallbackInfoReturnable<GenericConstraintSpec> callback
-    ) {
-        if (!rotoraddon$isTargetMotor() || !rotoraddon$isolationEnabled) {
-            return;
-        }
-
-        GenericConstraintSpec original = callback.getReturnValue();
-        if (original == null) {
-            return;
-        }
-
-        // Keep all translation axes locked. Keep the shaft axis locked while
-        // Synaxis is in lock mode; otherwise leave shaft rotation free.
-        // The two transverse angular axes are intentionally unlocked and are
-        // held by the one-sided stabilizer on body B.
-        EnumSet<ConstraintAxis> lockedAxes = EnumSet.of(
-                ConstraintAxis.LINEAR_X,
-                ConstraintAxis.LINEAR_Y,
-                ConstraintAxis.LINEAR_Z
-        );
-        if (lockActive) {
-            lockedAxes.add(ConstraintAxis.ANGULAR_X);
-        }
-
-        callback.setReturnValue(new GenericConstraintSpec(
-                original.bodyA(),
-                original.bodyB(),
-                original.anchorA(),
-                original.anchorB(),
-                original.frameA(),
-                original.frameB(),
-                lockedAxes
-        ));
-    }
-
     @Inject(method = "companionServerTick", at = @At("RETURN"), remap = false)
     private void rotoraddon$refreshRuntimeEntry(CallbackInfo ci) {
         if (!rotoraddon$isTargetMotor()) {
@@ -151,10 +106,12 @@ public abstract class AbstractDynamicMotorBlockEntityMixin implements RotorIsola
             return;
         }
 
+        CompanionPhysicsBlockEntity motor = (CompanionPhysicsBlockEntity) (Object) this;
+        ConstraintKey constraintKey = motor.constraintKey("rotary");
         Optional<com.verr1.synaxis.foundation.physics.constraint.spec.ConstraintSpec> current =
-                ((CompanionPhysicsBlockEntity) (Object) this).constraintSpec("rotary");
+                motor.constraintSpec("rotary");
         if (current.isPresent() && current.get() instanceof GenericConstraintSpec generic) {
-            RotorIsolationRuntime.update(level.dimension(), access.getBlockPos(), generic);
+            RotorIsolationRuntime.update(level.dimension(), access.getBlockPos(), constraintKey, generic);
         } else {
             RotorIsolationRuntime.unregister(level.dimension(), access.getBlockPos());
         }

@@ -7,7 +7,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="Rotor Isolation contributors"
-description='''Adds experimental off-axis reaction isolation to Synaxis Dynamic Revolute Motors. The motor's rotor is stabilized on the rotor side while transverse angular reaction is no longer constrained back into the base body.'''
+description='''Adds experimental compensation for transverse angular reaction impulses from the native Synaxis Dynamic Revolute Motor hinge.'''
 
 [[dependencies.rotoraddon]]
 modId="neoforge"
