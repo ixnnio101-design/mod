@@ -26,21 +26,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Cancels only the transverse angular impulse that Synaxis' native revolute
- * constraint applies to the motor base. The native constraint itself is never
- * modified: it remains a real revolute joint with its normal locked axes.
+ * Compensates the complete angular impulse reported by the native revolute
+ * constraint on the motor base. The Synaxis constraint itself is left intact.
  *
- * Rapier exposes the last solved joint impulse after a physics step. Synaxis
- * does not allow forces to be submitted in AFTER_STEP, so the exact opposite
- * base-body impulse is queued and applied at the next BEFORE_CONTROLS phase.
- * This introduces at most one physics-step of response latency.
+ * The solved impulse is read after a physics step and its inverse is submitted
+ * at the next force-capable phase, because AFTER_STEP is read-only.
  */
 public final class RotorIsolationRuntime {
     private static final ResourceLocation APPLY_LISTENER_ID = ResourceLocation.fromNamespaceAndPath(
-            RotorAddon.MOD_ID, "apply_transverse_reaction_compensation"
+            RotorAddon.MOD_ID, "apply_joint_reaction_compensation"
     );
     private static final ResourceLocation CAPTURE_LISTENER_ID = ResourceLocation.fromNamespaceAndPath(
-            RotorAddon.MOD_ID, "capture_transverse_joint_impulse"
+            RotorAddon.MOD_ID, "capture_joint_angular_impulse"
     );
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);
     private static final ConcurrentMap<ResourceKey<Level>, ConcurrentMap<BlockPos, Entry>> ENTRIES =
@@ -145,8 +142,8 @@ public final class RotorIsolationRuntime {
 
             PhysicsForceSink forceSink = context.forces(entry.bodyA).orElse(null);
             if (forceSink != null) {
-                // The vector is already in body-A local coordinates and is an
-                // impulse (N·m·s), not a torque in N·m.
+                // Vector is in body-A local coordinates and represents angular
+                // impulse (N·m·s), not torque (N·m).
                 forceSink.applyLocalTorqueImpulse(pending);
             }
         });
@@ -176,21 +173,18 @@ public final class RotorIsolationRuntime {
             Vector3d angularImpulse = new Vector3d();
             handle.rotoraddon$getJointImpulses(linearImpulse, angularImpulse);
 
-            // Dynamic Revolute Motor's shaft is joint-frame +X. Do not cancel
-            // its axial motor/counter-torque; only isolate transverse Y/Z.
-            angularImpulse.x = 0.0;
-            if (!Double.isFinite(angularImpulse.y)
+            if (!Double.isFinite(angularImpulse.x)
+                    || !Double.isFinite(angularImpulse.y)
                     || !Double.isFinite(angularImpulse.z)
                     || angularImpulse.lengthSquared() <= IMPULSE_EPSILON_SQUARED) {
                 entry.pendingBaseImpulse.set(null);
                 return;
             }
 
-            // Rapier's joint impulse is expressed in frame-A coordinates.
-            // Its solver applies +J to body A and -J to body B. Apply -J to
-            // body A on the next force-capable phase to cancel that reaction.
-            Vector3d baseLocalCompensation = new Vector3d(angularImpulse)
-                    .negate();
+            // Compensate all three angular components. In particular, do not
+            // discard the shaft-axis component: that is the rotor's axial
+            // reaction torque that can roll/yaw the aircraft.
+            Vector3d baseLocalCompensation = new Vector3d(angularImpulse).negate();
             entry.frameA.transform(baseLocalCompensation);
             entry.pendingBaseImpulse.set(baseLocalCompensation);
         });
