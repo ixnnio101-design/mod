@@ -32,4 +32,3 @@ side="BOTH"
 
 [[mixins]]
 config="rotoraddon.mixins.json"
-requiredMods=["synaxis"]
