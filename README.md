@@ -33,7 +33,7 @@ Use Java 21 and Gradle 8.14.4 or newer compatible with ModDevGradle 2.x.
 
 Run `gradle build` from the project directory.
 
-GitHub Actions builds the JAR on push, pull request, and manual workflow dispatch.
+GitHub Actions builds the JAR on push, pull request, and manual workflow dispatch. Current package-layout fix: `c85cf26f9970878e593893560da766f5220d104f`.
 
 ## Test status
 
