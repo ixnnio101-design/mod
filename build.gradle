@@ -28,6 +28,10 @@ repositories {
         }
     }
     maven {
+        name = 'CreateMod'
+        url = 'https://maven.createmod.net'
+    }
+    maven {
         name = 'SpongePowered'
         url = 'https://repo.spongepowered.org/repository/maven-public/'
     }
@@ -43,6 +47,10 @@ dependencies {
     // Synaxis exposes Create's goggles API in public superclass signatures.
     compileOnly 'maven.modrinth:LNytGWDc:UjX6dr61'
     runtimeOnly 'maven.modrinth:LNytGWDc:UjX6dr61'
+
+    // Create's superclass hierarchy also exposes Ponder's public API.
+    compileOnly 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
+    runtimeOnly 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
 
     // Mixin is provided by the NeoForge runtime; this is only a compile/AP dependency.
     compileOnly 'org.spongepowered:mixin:0.8.7'
