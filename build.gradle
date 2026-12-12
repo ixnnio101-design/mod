@@ -40,6 +40,10 @@ dependencies {
     compileOnly 'maven.modrinth:aJewFWOb:nm5hV39x'
     runtimeOnly 'maven.modrinth:aJewFWOb:nm5hV39x'
 
+    // Synaxis exposes Create's goggles API in public superclass signatures.
+    compileOnly 'maven.modrinth:LNytGWDc:UjX6dr61'
+    runtimeOnly 'maven.modrinth:LNytGWDc:UjX6dr61'
+
     // Mixin is provided by the NeoForge runtime; this is only a compile/AP dependency.
     compileOnly 'org.spongepowered:mixin:0.8.7'
     annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
