@@ -1,5 +1,5 @@
 {
   "ui.rotoraddon.group": "Rotor reaction isolation",
-  "ui.rotoraddon.isolate_off_axis_reaction": "Compensate transverse reaction",
-  "ui.rotoraddon.isolate_off_axis_reaction.tooltip": "Keeps the native revolute hinge intact. Cancels the hinge's transverse angular impulse on the base; axial motor reaction is unchanged. Compensation is applied on the next physics step."
+  "ui.rotoraddon.isolate_off_axis_reaction": "Compensate total angular reaction",
+  "ui.rotoraddon.isolate_off_axis_reaction.tooltip": "Keeps the native revolute hinge intact and compensates the full angular impulse on the motor base, including the rotor shaft-axis reaction. Compensation is applied on the next physics step."
 }
