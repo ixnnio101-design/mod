@@ -35,8 +35,10 @@ repositories {
 }
 
 dependencies {
-    // Synaxis is a required runtime mod. It is not bundled into this add-on.
+    // Synaxis is needed to compile against its API and in dev runs.
+    // It is not bundled into this add-on.
     compileOnly 'maven.modrinth:aJewFWOb:nm5hV39x'
+    runtimeOnly 'maven.modrinth:aJewFWOb:nm5hV39x'
 
     // Mixin is provided by the NeoForge runtime; this is only a compile/AP dependency.
     compileOnly 'org.spongepowered:mixin:0.8.7'
