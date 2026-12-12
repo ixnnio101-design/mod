@@ -1,0 +1,88 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+group = 'com.iol.rotoraddon'
+version = mod_version
+
+base {
+    archivesName = 'rotor-isolation'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
+    maven {
+        name = 'SpongePowered'
+        url = 'https://repo.spongepowered.org/repository/maven-public/'
+    }
+    mavenCentral()
+}
+
+dependencies {
+    // Synaxis is a required runtime mod. It is not bundled into this add-on.
+    compileOnly 'maven.modrinth:aJewFWOb:nm5hV39x'
+
+    // Mixin is provided by the NeoForge runtime; this is only a compile/AP dependency.
+    compileOnly 'org.spongepowered:mixin:0.8.7'
+    annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
+}
+
+neoForge {
+    version = neoforge_version
+
+    runs {
+        client {
+            client()
+        }
+        server {
+            server()
+        }
+    }
+
+    mods {
+        rotoraddon {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+processResources {
+    inputs.properties([
+        mod_id: mod_id,
+        mod_name: mod_name,
+        mod_version: mod_version,
+        minecraft_version: minecraft_version,
+        neoforge_version: neoforge_version
+    ])
+
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand([
+            mod_id: mod_id,
+            mod_name: mod_name,
+            mod_version: mod_version,
+            minecraft_version: minecraft_version,
+            neoforge_version: neoforge_version
+        ])
+    }
+}
