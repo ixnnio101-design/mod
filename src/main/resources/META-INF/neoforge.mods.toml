@@ -1,0 +1,35 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="Rotor Isolation contributors"
+description='''Adds experimental off-axis reaction isolation to Synaxis Dynamic Revolute Motors. The motor's rotor is stabilized on the rotor side while transverse angular reaction is no longer constrained back into the base body.'''
+
+[[dependencies.rotoraddon]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge_version},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.rotoraddon]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft_version}]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.rotoraddon]]
+modId="synaxis"
+type="required"
+versionRange="[1.6.3,)"
+ordering="AFTER"
+side="BOTH"
+
+[[mixins]]
+config="rotoraddon.mixins.json"
+requiredMods=["synaxis"]
