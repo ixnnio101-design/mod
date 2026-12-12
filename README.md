@@ -2,7 +2,9 @@
 
 Experimental Synaxis add-on for Minecraft 1.21.1 / NeoForge 21.1.255 / Synaxis 1.6.3.
 
-> **Do not use version 0.1.0-alpha.** That build incorrectly unlocked the hinge's transverse angular axes and could make the rotor assembly behave as if it were detached. Version 0.2.0-alpha replaces that approach.
+> **Do not use version 0.1.0-alpha.** That build incorrectly unlocked the hinge's transverse angular axes and could make the rotor assembly behave as if it were detached.
+>
+> **Do not use version 0.2.0-alpha.** That build placed ordinary accessor interfaces inside the Mixin package, which caused an `IllegalClassLoadError` during Synaxis initialization. Version 0.2.1-alpha moves those interfaces outside the Mixin package.
 
 ## What the toggle does
 
@@ -31,8 +33,8 @@ Use Java 21 and Gradle 8.14.4 or newer compatible with ModDevGradle 2.x.
 
 Run `gradle build` from the project directory.
 
-GitHub Actions builds the JAR on push, pull request, and manual workflow dispatch. The new branch revision is being checked by CI before distribution.
+GitHub Actions builds the JAR on push, pull request, and manual workflow dispatch.
 
 ## Test status
 
-The source was checked against the Synaxis 1.6.3 bytecode and the Rapier joint solver implementation. The JAR still requires an in-game physics test with the target NeoForge/Synaxis/Sable versions before it should be considered verified. In particular, test first with a backup world and a simple two-body hinge, then with the helicopter.
+The source is checked against the Synaxis 1.6.3 bytecode and the Rapier joint solver implementation. Version 0.2.1-alpha still requires an in-game physics test with the target NeoForge/Synaxis/Sable versions before it should be considered verified. Test first with a backup world and a simple two-body hinge, then with the helicopter.

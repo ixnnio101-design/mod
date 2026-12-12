@@ -1,4 +1,4 @@
-package com.iol.rotoraddon.mixin.access;
+package com.iol.rotoraddon.access;
 
 import com.verr1.synaxis.foundation.physics.constraint.graph.ConstraintRuntime;
 

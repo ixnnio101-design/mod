@@ -1,7 +1,7 @@
 package com.iol.rotoraddon;
 
-import com.iol.rotoraddon.mixin.access.SableConstraintAccessAccess;
-import com.iol.rotoraddon.mixin.access.SableGenericConstraintHandleAccess;
+import com.iol.rotoraddon.access.SableConstraintAccessAccess;
+import com.iol.rotoraddon.access.SableGenericConstraintHandleAccess;
 import com.verr1.synaxis.foundation.physics.BodyId;
 import com.verr1.synaxis.foundation.physics.PhysicsForceSink;
 import com.verr1.synaxis.foundation.physics.SynaxisPhysics;

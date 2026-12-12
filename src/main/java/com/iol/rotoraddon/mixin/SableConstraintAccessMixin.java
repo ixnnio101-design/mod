@@ -1,6 +1,6 @@
 package com.iol.rotoraddon.mixin;
 
-import com.iol.rotoraddon.mixin.access.SableConstraintAccessAccess;
+import com.iol.rotoraddon.access.SableConstraintAccessAccess;
 import com.verr1.synaxis.foundation.physics.constraint.graph.ConstraintRuntime;
 import com.verr1.synaxis.foundation.physics.sable.SableConstraintAccess;
 import org.spongepowered.asm.mixin.Mixin;

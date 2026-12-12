@@ -1,6 +1,6 @@
 package com.iol.rotoraddon.mixin;
 
-import com.iol.rotoraddon.mixin.access.SableGenericConstraintHandleAccess;
+import com.iol.rotoraddon.access.SableGenericConstraintHandleAccess;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
