@@ -1,9 +1,14 @@
 package com.iol.rotoraddon;
 
+import com.iol.rotoraddon.access.SableConstraintAccessAccess;
+import com.iol.rotoraddon.access.SableGenericConstraintHandleAccess;
 import com.verr1.synaxis.foundation.physics.BodyId;
-import com.verr1.synaxis.foundation.physics.PhysicsBodyView;
 import com.verr1.synaxis.foundation.physics.PhysicsForceSink;
 import com.verr1.synaxis.foundation.physics.SynaxisPhysics;
+import com.verr1.synaxis.foundation.physics.constraint.ConstraintAccess;
+import com.verr1.synaxis.foundation.physics.constraint.ConstraintKey;
+import com.verr1.synaxis.foundation.physics.constraint.ConstraintRuntimeBinding;
+import com.verr1.synaxis.foundation.physics.constraint.graph.ConstraintRuntime;
 import com.verr1.synaxis.foundation.physics.constraint.spec.GenericConstraintSpec;
 import com.verr1.synaxis.foundation.physics.event.PhysicsSubstepContext;
 import com.verr1.synaxis.foundation.physics.event.PhysicsSubstepEvents;
@@ -13,36 +18,31 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import org.joml.Quaterniond;
-import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Server-physics side stabilizer for enabled Dynamic Revolute Motors.
+ * Compensates the complete angular impulse reported by the native revolute
+ * constraint on the motor base. The Synaxis constraint itself is left intact.
  *
- * The motor constraint leaves the transverse angular axes unlocked. This
- * controller supplies the missing support torque to the rotor body only,
- * never to the motor base body.
+ * The solved impulse is read after a physics step and its inverse is submitted
+ * at the next force-capable phase, because AFTER_STEP is read-only.
  */
 public final class RotorIsolationRuntime {
-    private static final ResourceLocation LISTENER_ID = ResourceLocation.fromNamespaceAndPath(
-            RotorAddon.MOD_ID, "transverse_rotor_stabilizer"
+    private static final ResourceLocation APPLY_LISTENER_ID = ResourceLocation.fromNamespaceAndPath(
+            RotorAddon.MOD_ID, "apply_joint_reaction_compensation"
+    );
+    private static final ResourceLocation CAPTURE_LISTENER_ID = ResourceLocation.fromNamespaceAndPath(
+            RotorAddon.MOD_ID, "capture_joint_angular_impulse"
     );
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);
     private static final ConcurrentMap<ResourceKey<Level>, ConcurrentMap<BlockPos, Entry>> ENTRIES =
             new ConcurrentHashMap<>();
-
-    // Critically damped small-angle controller. These are angular natural
-    // frequency (rad/s) and damping ratio, not arbitrary per-tick constants.
-    private static final double NATURAL_FREQUENCY = 8.0;
-    private static final double DAMPING_RATIO = 1.0;
-    private static final double MIN_INERTIA = 0.1;
-    private static final double MAX_INERTIA = 100_000.0;
-    private static final double MAX_TORQUE = 1_000_000.0;
-    private static final double EPSILON = 1.0e-9;
+    private static final double IMPULSE_EPSILON_SQUARED = 1.0e-16;
 
     private RotorIsolationRuntime() {
     }
@@ -52,22 +52,35 @@ public final class RotorIsolationRuntime {
             return;
         }
 
+        PhysicsSubstepEvents events = SynaxisPhysics.substepEvents();
         try {
-            PhysicsSubstepEvents events = SynaxisPhysics.substepEvents();
             events.register(
-                    LISTENER_ID,
-                    PhysicsSubstepPhase.AFTER_CONTROLS,
+                    APPLY_LISTENER_ID,
+                    PhysicsSubstepPhase.BEFORE_CONTROLS,
+                    -100,
+                    RotorIsolationRuntime::applyPendingCompensation
+            );
+            events.register(
+                    CAPTURE_LISTENER_ID,
+                    PhysicsSubstepPhase.AFTER_STEP,
                     100,
-                    RotorIsolationRuntime::onSubstep
+                    RotorIsolationRuntime::captureSolvedImpulse
             );
         } catch (RuntimeException exception) {
+            events.unregister(APPLY_LISTENER_ID, PhysicsSubstepPhase.BEFORE_CONTROLS);
+            events.unregister(CAPTURE_LISTENER_ID, PhysicsSubstepPhase.AFTER_STEP);
             REGISTERED.set(false);
             throw exception;
         }
     }
 
-    public static void update(ResourceKey<Level> dimension, BlockPos motorPos, GenericConstraintSpec spec) {
-        if (dimension == null || motorPos == null || spec == null) {
+    public static void update(
+            ResourceKey<Level> dimension,
+            BlockPos motorPos,
+            ConstraintKey constraintKey,
+            GenericConstraintSpec spec
+    ) {
+        if (dimension == null || motorPos == null || constraintKey == null || spec == null) {
             return;
         }
         if (spec.bodyA() == null || spec.bodyB() == null || spec.bodyA().equals(spec.bodyB())) {
@@ -75,14 +88,26 @@ public final class RotorIsolationRuntime {
             return;
         }
 
-        Entry entry = new Entry(
-                spec.bodyA(),
-                spec.bodyB(),
-                new Quaterniond(spec.frameA()),
-                new Quaterniond(spec.frameB())
+        ConcurrentMap<BlockPos, Entry> dimensionEntries = ENTRIES.computeIfAbsent(
+                dimension,
+                ignored -> new ConcurrentHashMap<>()
         );
-        ENTRIES.computeIfAbsent(dimension, ignored -> new ConcurrentHashMap<>())
-                .put(motorPos.immutable(), entry);
+        BlockPos immutablePos = motorPos.immutable();
+        dimensionEntries.compute(immutablePos, (ignored, previous) -> {
+            if (previous != null
+                    && previous.bodyA.equals(spec.bodyA())
+                    && previous.bodyB.equals(spec.bodyB())
+                    && previous.constraintKey.equals(constraintKey)) {
+                previous.frameA = new Quaterniond(spec.frameA());
+                return previous;
+            }
+            return new Entry(
+                    spec.bodyA(),
+                    spec.bodyB(),
+                    constraintKey,
+                    new Quaterniond(spec.frameA())
+            );
+        });
     }
 
     public static void unregister(ResourceKey<Level> dimension, BlockPos motorPos) {
@@ -99,7 +124,7 @@ public final class RotorIsolationRuntime {
         }
     }
 
-    private static void onSubstep(PhysicsSubstepContext context) {
+    private static void applyPendingCompensation(PhysicsSubstepContext context) {
         if (!context.canApplyForces()) {
             return;
         }
@@ -109,111 +134,78 @@ public final class RotorIsolationRuntime {
             return;
         }
 
-        dimensionEntries.forEach((motorPos, entry) -> stabilizeOne(context, dimensionEntries, motorPos, entry));
+        dimensionEntries.forEach((motorPos, entry) -> {
+            Vector3d pending = entry.pendingBaseImpulse.getAndSet(null);
+            if (pending == null || pending.lengthSquared() <= IMPULSE_EPSILON_SQUARED) {
+                return;
+            }
+
+            PhysicsForceSink forceSink = context.forces(entry.bodyA).orElse(null);
+            if (forceSink != null) {
+                // Vector is in body-A local coordinates and represents angular
+                // impulse (N·m·s), not torque (N·m).
+                forceSink.applyLocalTorqueImpulse(pending);
+            }
+        });
     }
 
-    private static void stabilizeOne(
-            PhysicsSubstepContext context,
-            ConcurrentMap<BlockPos, Entry> dimensionEntries,
-            BlockPos motorPos,
-            Entry entry
-    ) {
-        PhysicsBodyView base = context.body(entry.bodyA()).orElse(null);
-        PhysicsBodyView rotor = context.body(entry.bodyB()).orElse(null);
-        if (base == null || rotor == null || base.isEmpty() || rotor.isEmpty()) {
-            // Bodies disappearing means the assembly was unloaded/disassembled.
-            dimensionEntries.remove(motorPos, entry);
+    private static void captureSolvedImpulse(PhysicsSubstepContext context) {
+        ConcurrentMap<BlockPos, Entry> dimensionEntries = ENTRIES.get(context.dimension());
+        if (dimensionEntries == null || dimensionEntries.isEmpty()) {
             return;
         }
 
-        Quaterniond baseJointWorld = new Quaterniond(base.orientation())
-                .mul(entry.frameA())
-                .normalize();
-        Quaterniond rotorJointWorld = new Quaterniond(rotor.orientation())
-                .mul(entry.frameB())
-                .normalize();
-
-        // The motor shaft is local +X in Synaxis' GenericConstraintSpec.
-        // Decompose relative joint orientation into swing (transverse tilt)
-        // and twist (rotation about the shaft). Only swing is corrected.
-        Quaterniond relative = new Quaterniond(baseJointWorld)
-                .conjugate()
-                .mul(rotorJointWorld)
-                .normalize();
-
-        double twistLength = Math.sqrt(relative.x * relative.x + relative.w * relative.w);
-        Quaterniond twist = new Quaterniond();
-        if (twistLength > EPSILON) {
-            twist.set(relative.x / twistLength, 0.0, 0.0, relative.w / twistLength);
-        }
-
-        Quaterniond swing = new Quaterniond(relative)
-                .mul(new Quaterniond(twist).conjugate())
-                .normalize();
-        if (swing.w < 0.0) {
-            swing.set(-swing.x, -swing.y, -swing.z, -swing.w);
-        }
-
-        double vectorLength = Math.sqrt(
-                swing.x * swing.x + swing.y * swing.y + swing.z * swing.z
-        );
-        Vector3d angleErrorWorld = new Vector3d();
-        if (vectorLength > EPSILON) {
-            double angle = 2.0 * Math.atan2(vectorLength, Math.max(0.0, swing.w));
-            Vector3d localError = new Vector3d(
-                    swing.x / vectorLength,
-                    swing.y / vectorLength,
-                    swing.z / vectorLength
-            ).mul(angle);
-            baseJointWorld.transform(localError, angleErrorWorld);
-        }
-
-        Vector3d shaftAxisWorld = baseJointWorld
-                .transform(new Vector3d(1.0, 0.0, 0.0), new Vector3d())
-                .normalize();
-        Vector3d relativeOmega = new Vector3d(rotor.omega()).sub(base.omega());
-        Vector3d transverseOmega = new Vector3d(relativeOmega)
-                .fma(-relativeOmega.dot(shaftAxisWorld), shaftAxisWorld);
-
-        if (angleErrorWorld.lengthSquared() < 1.0e-12
-                && transverseOmega.lengthSquared() < 1.0e-12) {
+        ConstraintAccess constraints = SynaxisPhysics.constraints();
+        if (!(constraints instanceof SableConstraintAccessAccess access)) {
+            clearPending(dimensionEntries);
             return;
         }
 
-        double inertiaTrace = rotor.inertiaTensor().m00()
-                + rotor.inertiaTensor().m11()
-                + rotor.inertiaTensor().m22();
-        double effectiveInertia = inertiaTrace / 3.0;
-        if (!Double.isFinite(effectiveInertia) || effectiveInertia <= 0.0) {
-            effectiveInertia = Math.max(MIN_INERTIA, rotor.mass() * 0.25);
-        }
-        effectiveInertia = Math.max(MIN_INERTIA, Math.min(MAX_INERTIA, effectiveInertia));
+        ConstraintRuntime runtime = access.rotoraddon$getMirror();
+        dimensionEntries.forEach((motorPos, entry) -> {
+            ConstraintRuntimeBinding binding = runtime.activeBinding(entry.constraintKey, false).orElse(null);
+            if (!(binding instanceof SableGenericConstraintHandleAccess handle)) {
+                entry.pendingBaseImpulse.set(null);
+                return;
+            }
 
-        double kp = effectiveInertia * NATURAL_FREQUENCY * NATURAL_FREQUENCY;
-        double kd = 2.0 * DAMPING_RATIO * NATURAL_FREQUENCY * effectiveInertia;
-        Vector3d torque = angleErrorWorld.mul(-kp).fma(-kd, transverseOmega);
+            Vector3d linearImpulse = new Vector3d();
+            Vector3d angularImpulse = new Vector3d();
+            handle.rotoraddon$getJointImpulses(linearImpulse, angularImpulse);
 
-        double torqueLimit = Math.min(MAX_TORQUE, Math.max(10.0, effectiveInertia * 120.0));
-        double torqueLength = torque.length();
-        if (!Double.isFinite(torqueLength)) {
-            return;
-        }
-        if (torqueLength > torqueLimit && torqueLength > EPSILON) {
-            torque.mul(torqueLimit / torqueLength);
-        }
+            if (!Double.isFinite(angularImpulse.x)
+                    || !Double.isFinite(angularImpulse.y)
+                    || !Double.isFinite(angularImpulse.z)
+                    || angularImpulse.lengthSquared() <= IMPULSE_EPSILON_SQUARED) {
+                entry.pendingBaseImpulse.set(null);
+                return;
+            }
 
-        PhysicsForceSink forceSink = context.forces(entry.bodyB()).orElse(null);
-        if (forceSink != null) {
-            // Intentionally one-sided: no equal-and-opposite torque is applied to base.
-            forceSink.applyWorldTorque(torque);
-        }
+            // Compensate all three angular components. In particular, do not
+            // discard the shaft-axis component: that is the rotor's axial
+            // reaction torque that can roll/yaw the aircraft.
+            Vector3d baseLocalCompensation = new Vector3d(angularImpulse).negate();
+            entry.frameA.transform(baseLocalCompensation);
+            entry.pendingBaseImpulse.set(baseLocalCompensation);
+        });
     }
 
-    private record Entry(
-            BodyId bodyA,
-            BodyId bodyB,
-            Quaterniondc frameA,
-            Quaterniondc frameB
-    ) {
+    private static void clearPending(ConcurrentMap<BlockPos, Entry> entries) {
+        entries.values().forEach(entry -> entry.pendingBaseImpulse.set(null));
+    }
+
+    private static final class Entry {
+        private final BodyId bodyA;
+        private final BodyId bodyB;
+        private final ConstraintKey constraintKey;
+        private volatile Quaterniond frameA;
+        private final AtomicReference<Vector3d> pendingBaseImpulse = new AtomicReference<>();
+
+        private Entry(BodyId bodyA, BodyId bodyB, ConstraintKey constraintKey, Quaterniond frameA) {
+            this.bodyA = bodyA;
+            this.bodyB = bodyB;
+            this.constraintKey = constraintKey;
+            this.frameA = frameA;
+        }
     }
 }

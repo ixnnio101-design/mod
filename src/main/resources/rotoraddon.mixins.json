@@ -4,7 +4,9 @@
   "package": "com.iol.rotoraddon.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "AbstractDynamicMotorBlockEntityMixin"
+    "AbstractDynamicMotorBlockEntityMixin",
+    "SableConstraintAccessMixin",
+    "SableGenericConstraintHandleMixin"
   ],
   "injectors": {
     "defaultRequire": 1
