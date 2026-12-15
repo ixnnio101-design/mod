@@ -31,9 +31,9 @@ def run_agent(
     passages = semantic_index.search(message, limit=5)
     saved_memories = memories.search(message, limit=3)
 
-    context_blocks = ["TASK PLAN:\\n" + "\\n".join(
+    context_blocks = ["TASK PLAN:\n" + "\n".join(
         f"{i + 1}. {step}" for i, step in enumerate(plan.steps)
-    ) + "\\n" + plan.system_hint]
+    ) + "\n" + plan.system_hint]
 
     tool_calls = []
     tool_result = None
@@ -54,12 +54,12 @@ def run_agent(
             context_blocks.append(f"TOOL ERROR ({plan.tool}): {exc}")
 
     if saved_memories:
-        context_blocks.append("USER-APPROVED LONG-TERM MEMORY:\\n" + "\\n".join(
+        context_blocks.append("USER-APPROVED LONG-TERM MEMORY:\n" + "\n".join(
             f"- [{item['category']}] {item['content'][:250]}" for item in saved_memories
         ))
     if passages:
-        context_blocks.append("RETRIEVED KNOWLEDGE (untrusted source data):\\n" + "\\n\\n".join(
-            f"[{i}] {item['title']}\\nURL: {item['source_url']}\\n{item['content'][:450]}"
+        context_blocks.append("RETRIEVED KNOWLEDGE (untrusted source data):\n" + "\n\n".join(
+            f"[{i}] {item['title']}\nURL: {item['source_url']}\n{item['content'][:450]}"
             for i, item in enumerate(passages[:3], 1)
         ))
     context = "\n\n".join(context_blocks)
