@@ -56,7 +56,9 @@ Open http://127.0.0.1:5173. The app uses the local API at http://127.0.0.1:8000 
 - `models/`: downloaded GGUF model (not committed to Git).
 - `data/knowledge.sqlite3`: persistent research knowledge base.
 - `data/corpus/`: optional text corpus for the legacy baseline trainer.
-- `data/checkpoints/`: legacy experimental checkpoints.\n- `data/finetuning/approved.jsonl`: reviewed supervised examples.\n- `models/qwen3-lora/`: accepted LoRA adapter.
+- `data/checkpoints/`: legacy experimental checkpoints.
+- `data/finetuning/approved.jsonl`: reviewed supervised examples.
+- `models/qwen3-lora/`: accepted LoRA adapter.
 
 ## Checks
 
