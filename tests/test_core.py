@@ -104,3 +104,44 @@ def test_resume_training_keeps_checkpoint_when_candidate_not_better(tmp_path):
     after = torch.load(checkpoint, map_location="cpu", weights_only=True)
     assert after["step"] >= before["step"]
     assert "Quality gate:" in second.stdout
+
+
+def test_knowledge_base_splits_and_deduplicates(tmp_path):
+    from nexus.knowledge import KnowledgeBase
+
+    db = KnowledgeBase(tmp_path / "knowledge.sqlite3")
+    text = "Нейронные сети обучаются на данных. " * 120
+    first = db.add_document("https://example.org/ai", "AI basics", text)
+    second = db.add_document("https://example.org/ai", "AI basics", text)
+    assert first > 1
+    assert second == 0
+    assert db.stats()["sources"] == 1
+    assert db.stats()["chunks"] == first
+    results = db.search("нейронные сети данные", limit=3)
+    assert results
+    assert results[0]["source_url"] == "https://example.org/ai"
+
+
+def test_knowledge_base_empty_query_returns_no_results(tmp_path):
+    from nexus.knowledge import KnowledgeBase
+
+    db = KnowledgeBase(tmp_path / "knowledge.sqlite3")
+    assert db.search("!!!") == []
+
+
+def test_research_rejects_local_urls():
+    from nexus.research import validate_public_url
+
+    try:
+        validate_public_url("http://127.0.0.1:8000/private")
+    except ValueError:
+        return
+    raise AssertionError("Local/private URLs must be rejected")
+
+
+def test_local_model_reports_missing_without_loading_runtime():
+    from nexus.local_model import LocalModel
+
+    model = LocalModel()
+    assert model.ready is False
+    assert model.status()["state"] in {"not_installed", "downloaded"}
