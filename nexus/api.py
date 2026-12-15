@@ -98,6 +98,9 @@ class FeedbackRequest(BaseModel):
     rating: int = Field(ge=-1, le=1)
     comment: str = Field(default="", max_length=2000)
     task_type: str = Field(default="general", max_length=40)
+    prompt: str = Field(default="", max_length=2000)
+    answer: str = Field(default="", max_length=5000)
+    correction: str = Field(default="", max_length=5000)
 
 
 class ToolRequest(BaseModel):
@@ -238,7 +241,30 @@ def delete_memory(memory_id: int):
 def save_feedback(request: FeedbackRequest):
     if request.rating not in (-1, 1):
         raise HTTPException(status_code=422, detail="Оценка должна быть -1 или 1.")
-    return memory_store.add_feedback(request.rating, request.comment, request.task_type)
+    return memory_store.add_feedback(
+        request.rating, request.comment, request.task_type,
+        request.prompt, request.answer, request.correction,
+    )
+
+
+@app.get("/api/feedback")
+def list_feedback():
+    return {"items": memory_store.list_feedback()}
+
+
+@app.post("/api/feedback/{feedback_id}/approve")
+def approve_feedback(feedback_id: int):
+    item = memory_store.get_feedback(feedback_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Отзыв с исправлением не найден.")
+    if not item["prompt"] or not item["correction"]:
+        raise HTTPException(status_code=409, detail="Для обучения нужны исходный запрос и исправленный ответ.")
+    try:
+        result = add_example(item["prompt"], item["correction"])
+        return {"approved": True, "dataset": result,
+                "note": "Исправление добавлено в проверенный набор. Дообучение не запускается автоматически."}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/knowledge/semantic-status")
