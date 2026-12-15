@@ -13,7 +13,7 @@ from nexus.knowledge import KnowledgeBase
 from nexus.model_manager import model as local_model
 from nexus.research import research_topic
 from nexus.training_manager import start_training, training_status, stop_training
-from nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning
+from nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning, rollback_adapter
 from nexus.dataset_curation import curation
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -402,3 +402,11 @@ def begin_finetuning(request: FineTuneRequest):
 @app.post("/api/finetune/stop")
 def halt_finetuning():
     return stop_finetuning()
+
+
+@app.post("/api/finetune/rollback")
+def rollback_finetuning():
+    try:
+        return rollback_adapter()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

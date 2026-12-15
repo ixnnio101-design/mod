@@ -11,6 +11,7 @@ DATA_DIR = ROOT / "data" / "finetuning"
 DATASET = DATA_DIR / "approved.jsonl"
 RUN_DIR = ROOT / "data" / "runs"
 ADAPTER_DIR = ROOT / "models" / "qwen3-lora"
+PREVIOUS_ADAPTER_DIR = ADAPTER_DIR.with_name(ADAPTER_DIR.name + ".previous")
 _lock = threading.Lock()
 _process: subprocess.Popen | None = None
 _log_path: Path | None = None
@@ -56,6 +57,7 @@ def stats() -> dict:
         "examples": count,
         "minimum_examples": 30,
         "adapter_exists": (ADAPTER_DIR / "adapter_config.json").is_file(),
+        "previous_adapter_exists": (PREVIOUS_ADAPTER_DIR / "adapter_config.json").is_file(),
         "dataset_path": dataset_display,
     }
 
@@ -117,3 +119,34 @@ def stop() -> dict:
         return {"stopped": False, "reason": "Дообучение не запущено."}
     process.terminate()
     return {"stopped": True, "message": "Остановка отправлена. Текущий рабочий адаптер не заменяется до успешной проверки качества."}
+
+
+
+def rollback_adapter() -> dict:
+    """Swap the accepted adapter with the last accepted version."""
+    with _lock:
+        if _process is not None and _process.poll() is None:
+            raise RuntimeError("Нельзя откатить адаптер во время дообучения.")
+        if not (PREVIOUS_ADAPTER_DIR / "adapter_config.json").is_file():
+            raise RuntimeError("Сохранённой предыдущей версии адаптера нет.")
+        if not (ADAPTER_DIR / "adapter_config.json").is_file():
+            raise RuntimeError("Текущий адаптер не найден.")
+        temporary = ADAPTER_DIR.with_name(ADAPTER_DIR.name + ".rollback-temp")
+        if temporary.exists():
+            import shutil
+            shutil.rmtree(temporary)
+        ADAPTER_DIR.rename(temporary)
+        try:
+            PREVIOUS_ADAPTER_DIR.rename(ADAPTER_DIR)
+            temporary.rename(PREVIOUS_ADAPTER_DIR)
+        except BaseException:
+            if ADAPTER_DIR.exists() and not PREVIOUS_ADAPTER_DIR.exists():
+                ADAPTER_DIR.rename(PREVIOUS_ADAPTER_DIR)
+            if temporary.exists() and not ADAPTER_DIR.exists():
+                temporary.rename(ADAPTER_DIR)
+            raise
+        return {
+            "rolled_back": True,
+            "message": "Предыдущая версия стала активной на диске. Перезапусти NEXUS, чтобы модель загрузила её в память.",
+            **stats(),
+        }
