@@ -280,14 +280,28 @@ def approve_dataset_candidate(candidate_id: int):
     if candidate["status"] != "pending":
         raise HTTPException(status_code=409, detail="Кандидат уже проверен.")
     try:
+        # Idempotency matters: if the JSONL append succeeded but the process
+        # stopped before the SQLite status update, retrying must finish approval.
         saved = add_example(candidate["prompt"], candidate["answer"])
-        if not saved.get("added"):
-            raise HTTPException(status_code=409, detail="Такой пример уже есть в обучающем наборе.")
         reviewed = curation.set_status(candidate_id, "approved")
-        return {"candidate": reviewed, "finetune": saved, "stats": curation.stats()}
+        return {
+            "candidate": reviewed,
+            "finetune": saved,
+            "already_in_dataset": not saved.get("added", False),
+            "stats": curation.stats(),
+        }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except KeyError as exc:
+        # A concurrent request may have completed the same approval.
+        latest = curation.get(candidate_id)
+        if latest and latest["status"] == "approved":
+            return {
+                "candidate": latest,
+                "finetune": {"added": False, "reason": "already_approved"},
+                "already_in_dataset": True,
+                "stats": curation.stats(),
+            }
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
