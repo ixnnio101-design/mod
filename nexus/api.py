@@ -274,54 +274,56 @@ def prepare_dataset(request: CandidatePrepareRequest):
 
 @app.post("/api/dataset/candidates/{candidate_id}/edit")
 def edit_dataset_candidate(candidate_id: int, request: CandidateEditRequest):
-    try:
-        return {"candidate": curation.edit(candidate_id, request.prompt, request.answer)}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    with curation.review_lock:
+        try:
+            return {"candidate": curation.edit(candidate_id, request.prompt, request.answer)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/dataset/candidates/{candidate_id}/approve")
 def approve_dataset_candidate(candidate_id: int):
-    candidate = curation.get(candidate_id)
-    if not candidate:
-        raise HTTPException(status_code=404, detail="Кандидат не найден.")
-    if candidate["status"] != "pending":
-        raise HTTPException(status_code=409, detail="Кандидат уже проверен.")
-    try:
-        # Idempotency matters: if the JSONL append succeeded but the process
-        # stopped before the SQLite status update, retrying must finish approval.
-        saved = add_example(candidate["prompt"], candidate["answer"])
-        reviewed = curation.set_status(candidate_id, "approved")
-        return {
-            "candidate": reviewed,
-            "finetune": saved,
-            "already_in_dataset": not saved.get("added", False),
-            "stats": curation.stats(),
-        }
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except KeyError as exc:
-        # A concurrent request may have completed the same approval.
-        latest = curation.get(candidate_id)
-        if latest and latest["status"] == "approved":
+    with curation.review_lock:
+        candidate = curation.get(candidate_id)
+        if not candidate:
+            raise HTTPException(status_code=404, detail="Кандидат не найден.")
+        if candidate["status"] != "pending":
+            raise HTTPException(status_code=409, detail="Кандидат уже проверен.")
+        try:
+            # Retry-safe if the JSONL append succeeded but the SQLite update did not.
+            saved = add_example(candidate["prompt"], candidate["answer"])
+            reviewed = curation.set_status(candidate_id, "approved")
             return {
-                "candidate": latest,
-                "finetune": {"added": False, "reason": "already_approved"},
-                "already_in_dataset": True,
+                "candidate": reviewed,
+                "finetune": saved,
+                "already_in_dataset": not saved.get("added", False),
                 "stats": curation.stats(),
             }
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except KeyError as exc:
+            latest = curation.get(candidate_id)
+            if latest and latest["status"] == "approved":
+                return {
+                    "candidate": latest,
+                    "finetune": {"added": False, "reason": "already_approved"},
+                    "already_in_dataset": True,
+                    "stats": curation.stats(),
+                }
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/dataset/candidates/{candidate_id}/reject")
 def reject_dataset_candidate(candidate_id: int):
-    try:
-        candidate = curation.set_status(candidate_id, "rejected")
-        return {"candidate": candidate, "stats": curation.stats()}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    with curation.review_lock:
+        try:
+            candidate = curation.set_status(candidate_id, "rejected")
+            return {"candidate": candidate, "stats": curation.stats()}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
 
 @app.post("/api/practice/generate")
 def generate_practice(request: PracticeRequest):
