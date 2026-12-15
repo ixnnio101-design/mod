@@ -18,7 +18,7 @@ jobs:
       - name: Install CPU-only PyTorch
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Install API and test dependencies
-        run: python -m pip install fastapi uvicorn pydantic pytest psutil huggingface_hub ddgs requests beautifulsoup4 transformers peft accelerate
+        run: python -m pip install fastapi uvicorn pydantic pytest psutil httpx huggingface_hub ddgs requests beautifulsoup4 transformers peft accelerate
       - run: python -m compileall -q nexus scripts tests
       - run: pytest -q
       - uses: actions/setup-node@v4
