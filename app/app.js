@@ -1,1 +1,117 @@
-(()=>{const $=id=>document.getElementById(id),K="nexus.chats.v2",S="nexus.settings.v1";let chats=read(K,[]),active=chats[0]?.id||null,mode="local",busy=false,view="chat",poll=null;function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}function save(){localStorage.setItem(K,JSON.stringify(chats))}function current(){return chats.find(c=>c.id===active)}function base(){return(read(S,{}).apiUrl||"http://127.0.0.1:8000").replace(/\/$/,"")}function render(){const nav=$("chatList");nav.replaceChildren();const q=$("searchChats").value.toLowerCase();chats.filter(c=>c.title.toLowerCase().includes(q)).forEach(c=>{const row=document.createElement("div");row.className="entry"+(c.id===active?" active":"");const open=document.createElement("button");open.className="entry";open.style.flex="1";const name=document.createElement("span");name.textContent=c.title;open.append("◷",name);open.onclick=()=>{active=c.id;showView("chat");render();closeSide()};const del=document.createElement("button");del.textContent="×";del.onclick=()=>{chats=chats.filter(x=>x.id!==c.id);if(active===c.id)active=chats[0]?.id||null;save();render()};row.append(open,del);nav.append(row)});const host=$("messages");host.replaceChildren();const c=current();$("welcome").classList.toggle("hidden",!!c?.messages.length);(c?.messages||[]).forEach(m=>{const row=document.createElement("div");row.className="message "+m.role;if(m.role==="assistant"){const av=document.createElement("div");av.className="avatar";av.textContent="N";row.append(av)}const b=document.createElement("div");b.className="bubble";b.textContent=m.content;row.append(b);host.append(row)})}function showView(v){view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");$("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");$("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр обучения";if(v==="learning"){refreshTraining();if(!poll)poll=setInterval(refreshTraining,2500)}else if(poll){clearInterval(poll);poll=null}}function closeSide(){$("sidebar").classList.remove("open")}function append(role,content){const c=current();c.messages.push({role,content});save();render()}async function send(raw){const message=raw.trim();if(!message||busy)return;let c=current();if(!c){c={id:Date.now().toString(36),title:message.slice(0,42),messages:[]};chats.unshift(c);active=c.id}if(!c.messages.length)c.title=message.slice(0,42);$("promptInput").value="";append("user",message);busy=true;$("sendButton").disabled=true;const pending=document.createElement("div");pending.className="message assistant";pending.id="pending";pending.textContent="NEXUS обрабатывает запрос…";$("messages").append(pending);try{const history=c.messages.slice(0,-1).slice(-20);const r=await fetch(base()+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history,mode})});const d=await r.json();if(!r.ok)throw Error(d.detail||("HTTP "+r.status));append("assistant",d.answer||"Пустой ответ модели")}catch(e){append("assistant","Не удалось получить ответ: "+e.message+". Проверь сервер и обученный checkpoint.");setStatus(false,"Модель недоступна")}finally{$("pending")?.remove();busy=false;$("sendButton").disabled=false}}function setStatus(ok,label){$("connectionLabel").textContent=label;$("apiStatus").textContent=label;$("statusDot").classList.toggle("online",ok);$("modelDot").classList.toggle("online",ok);$("modelLabel").textContent=ok?"NEXUS · API online":"NEXUS · offline"}async function check(){try{const r=await fetch(base()+"/health");if(!r.ok)throw Error();const d=await r.json();setStatus(d.model_loaded,d.model_loaded?"Модель загружена · "+d.device:"API доступен, checkpoint не найден")}catch{setStatus(false,"API недоступен")}}async function refreshTraining(){try{const r=await fetch(base()+"/api/training/status");if(!r.ok)throw Error("API error");const d=await r.json();$("trainingState").textContent=d.running?"Обучение выполняется":d.return_code===0?"Завершено":"Ожидание / остановлено";$("trainingDot").classList.toggle("active",d.running);$("startTraining").disabled=d.running;$("stopTraining").disabled=!d.running;$("stepMetric").textContent=d.total_steps?d.step+" / "+d.total_steps:"—";$("trainMetric").textContent=d.train_loss?.toFixed(4)??"—";$("valMetric").textContent=d.validation_loss?.toFixed(4)??"—";$("trainingProgress").style.width=d.total_steps?Math.min(100,d.step/d.total_steps*100)+"%":"0%";$("trainingLog").textContent=d.log||"Журнал пока пуст.";if(d.log.includes("Quality gate: no improvement"))$("qualityNote").textContent="Качество не улучшилось: предыдущий checkpoint сохранён.";else if(d.log.includes("Quality gate: accepted"))$("qualityNote").textContent="Validation loss снизился: новая версия checkpoint принята.";else $("qualityNote").textContent="Checkpoint принимается только при улучшении validation loss."}catch(e){$("trainingState").textContent="API недоступен";$("trainingLog").textContent="Не удалось получить статус обучения: "+e.message}}async function startTraining(){const steps=Math.max(100,Math.min(50000,Number($("stepsInput").value)||3000)),ram_limit_gb=Number($("ramInput").value)||10;$("startTraining").disabled=true;try{const r=await fetch(base()+"/api/training/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({steps,ram_limit_gb})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось запустить");$("qualityNote").textContent=d.resume?"Запущено продолжение текущей модели.":"Запущено первое обучение.";await refreshTraining()}catch(e){$("trainingState").textContent="Ошибка запуска";$("trainingLog").textContent=e.message;$("startTraining").disabled=false}}async function stopTraining(){try{const r=await fetch(base()+"/api/training/stop",{method:"POST"});const d=await r.json();$("qualityNote").textContent=d.message||d.reason||"Запрос остановки отправлен";await refreshTraining()}catch(e){$("trainingLog").textContent=e.message}}function settings(){$("apiUrl").value=read(S,{}).apiUrl||"http://127.0.0.1:8000";$("settingsModal").classList.remove("hidden")}$("newChat").onclick=()=>{active=null;showView("chat");render();$("promptInput").focus()};$("searchChats").oninput=render;$("sendButton").onclick=()=>send($("promptInput").value);$("promptInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send(e.target.value)}};document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{$("promptInput").value=b.dataset.prompt});$("modeButton").onclick=()=>$("modeMenu").classList.toggle("hidden");document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;$("modeLabel").textContent=mode==="local"?"Локальная модель":"Гибридный режим";$("modeMenu").classList.add("hidden")});$("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsModal").classList.add("hidden");$("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};$("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;$("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");$("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;$("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";render();check()})();
+(()=> {
+const $=id=>document.getElementById(id), K="nexus.chats.v2", S="nexus.settings.v1";
+let chats=read(K,[]),active=chats[0]?.id||null,view="chat",poll=null,busy=false;
+function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+function base(){return(read(S,{}).apiUrl||"http://127.0.0.1:8000").replace(/\/$/,"")}
+function save(){localStorage.setItem(K,JSON.stringify(chats))}
+function current(){return chats.find(c=>c.id===active)}
+function closeSide(){$("sidebar").classList.remove("open")}
+function render(){
+ const nav=$("chatList");nav.replaceChildren();const q=$("searchChats").value.toLowerCase();
+ chats.filter(c=>c.title.toLowerCase().includes(q)).forEach(c=>{
+  const row=document.createElement("div");row.className="entry"+(c.id===active?" active":"");
+  const open=document.createElement("button");open.className="entry";open.style.flex="1";
+  const name=document.createElement("span");name.textContent=c.title;open.append("◷",name);
+  open.onclick=()=>{active=c.id;showView("chat");render();closeSide()};
+  const del=document.createElement("button");del.textContent="×";del.onclick=()=>{chats=chats.filter(x=>x.id!==c.id);if(active===c.id)active=chats[0]?.id||null;save();render()};
+  row.append(open,del);nav.append(row)
+ });
+ const host=$("messages");host.replaceChildren();const c=current();
+ $("welcome").classList.toggle("hidden",!!c?.messages.length);
+ (c?.messages||[]).forEach(m=>{const row=document.createElement("div");row.className="message "+m.role;
+  if(m.role==="assistant"){const av=document.createElement("div");av.className="avatar";av.textContent="N";row.append(av)}
+  const b=document.createElement("div");b.className="bubble";b.textContent=m.content;row.append(b);host.append(row)
+ })
+}
+function showView(v){
+ view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
+ $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
+ $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge()},3000)}
+ else if(poll){clearInterval(poll);poll=null}
+}
+function append(role,content){const c=current();c.messages.push({role,content});save();render()}
+function setStatus(ok,label){$("connectionLabel").textContent=label;$("apiStatus").textContent=label;$("statusDot").classList.toggle("online",ok);$("modelDot").classList.toggle("online",ok);$("modelLabel").textContent=ok?"NEXUS · API online":"NEXUS · offline"}
+async function check(){
+ try{const r=await fetch(base()+"/health");if(!r.ok)throw Error();const d=await r.json();const m=d.model||{};
+  setStatus(true,m.ready?"Qwen3 загружена":m.state==="downloading"?"Загрузка модели…":"API доступен · модель не загружена")
+ }catch{setStatus(false,"API недоступен")}
+}
+async function send(raw){
+ const message=raw.trim();if(!message||busy)return;let c=current();
+ if(!c){c={id:Date.now().toString(36),title:message.slice(0,42),messages:[]};chats.unshift(c);active=c.id}
+ if(!c.messages.length)c.title=message.slice(0,42);
+ $("promptInput").value="";append("user",message);busy=true;$("sendButton").disabled=true;
+ const pending=document.createElement("div");pending.className="message assistant";pending.id="pending";pending.textContent="NEXUS обрабатывает запрос…";$("messages").append(pending);
+ try{
+  const history=c.messages.slice(0,-1).slice(-20);
+  const r=await fetch(base()+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history,mode:"local"})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||("HTTP "+r.status));
+  let answer=d.answer||"Пустой ответ модели";
+  if(d.sources?.length)answer+="\n\nИсточники:\n"+d.sources.map(s=>"["+s.id+"] "+s.title+" — "+s.url).join("\n");
+  append("assistant",answer)
+ }catch(e){append("assistant","Не удалось получить ответ: "+e.message);setStatus(false,"Проверь API и локальную модель")}
+ finally{$("pending")?.remove();busy=false;$("sendButton").disabled=false}
+}
+async function refreshModel(){
+ try{
+  const r=await fetch(base()+"/api/model/status");if(!r.ok)throw Error("API error");const d=await r.json();
+  const labels={not_installed:"Модель не установлена",downloading:"Загрузка модели…",loading:"Загрузка модели в память…",ready:"Qwen3 загружена и готова",downloaded:"Файл загружен, модель не запущена",error:"Ошибка установки"};
+  $("modelState").textContent=labels[d.state]||d.state;$("modelDotState").classList.toggle("active",d.ready);
+  $("installModel").disabled=["downloading","loading"].includes(d.state)||d.ready;
+  $("installModel").textContent=d.ready?"✓ Модель готова":d.downloaded?"Запустить модель":"↓ Установить модель";
+  $("modelDetail").textContent=d.error|| (d.ready?"Файл: "+d.size_mb+" МБ · GPU-слоёв: "+d.gpu_layers:"Загрузка около 429 МБ, затем модель запускается локально.");
+ }catch(e){$("modelState").textContent="API недоступен";$("modelDetail").textContent=e.message}
+}
+async function installModel(){
+ $("installModel").disabled=true;$("modelState").textContent="Запуск установки…";
+ try{const r=await fetch(base()+"/api/model/install",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось начать установку");await refreshModel()}
+ catch(e){$("modelState").textContent="Ошибка";$("modelDetail").textContent=e.message;$("installModel").disabled=false}
+}
+async function refreshKnowledge(){
+ try{const r=await fetch(base()+"/api/knowledge/stats");if(!r.ok)throw Error();const d=await r.json();$("sourceCount").textContent=d.sources??0;$("chunkCount").textContent=d.chunks??0}
+ catch{$("sourceCount").textContent="—";$("chunkCount").textContent="—"}
+}
+async function research(){
+ const query=$("researchQuery").value.trim();if(!query)return;
+ $("researchButton").disabled=true;$("researchState").textContent="Ищу материалы и сохраняю найденные страницы…";$("researchResults").replaceChildren();
+ try{
+  const r=await fetch(base()+"/api/research",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query,max_results:5})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||"Поиск не удался");
+  $("researchState").textContent="Найдено: "+d.results_found+" · сохранено источников: "+d.sources_saved+" · добавлено фрагментов: "+d.chunks_added+" · пропущено: "+d.skipped;
+  d.sources.forEach(s=>{const item=document.createElement("div");item.className="sourceItem";const a=document.createElement("a");a.href=s.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=s.title;const p=document.createElement("p");p.textContent=s.excerpt;item.append(a,p);$("researchResults").append(item)});
+  await refreshKnowledge()
+ }catch(e){$("researchState").textContent="Ошибка исследования: "+e.message}
+ finally{$("researchButton").disabled=false}
+}
+async function refreshTraining(){
+ try{const r=await fetch(base()+"/api/training/status");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("trainingState").textContent=d.running?"Обучение выполняется":d.return_code===0?"Завершено":"Ожидание / остановлено";
+  $("trainingDot").classList.toggle("active",d.running);$("startTraining").disabled=d.running;$("stopTraining").disabled=!d.running;
+  $("stepMetric").textContent=d.total_steps?d.step+" / "+d.total_steps:"—";$("trainMetric").textContent=d.train_loss?.toFixed(4)??"—";$("valMetric").textContent=d.validation_loss?.toFixed(4)??"—";
+  $("trainingProgress").style.width=d.total_steps?Math.min(100,d.step/d.total_steps*100)+"%":"0%";$("trainingLog").textContent=d.log||"Журнал пока пуст.";
+  $("qualityNote").textContent=d.log.includes("Quality gate: no improvement")?"Качество не улучшилось: прежний checkpoint сохранён.":"Это обучение не меняет веса Qwen3."
+ }catch(e){$("trainingState").textContent="API недоступен";$("trainingLog").textContent=e.message}
+}
+async function startTraining(){
+ const steps=Math.max(100,Math.min(50000,Number($("stepsInput").value)||3000)),ram_limit_gb=Number($("ramInput").value)||10;$("startTraining").disabled=true;
+ try{const r=await fetch(base()+"/api/training/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({steps,ram_limit_gb})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось запустить");await refreshTraining()}
+ catch(e){$("trainingState").textContent="Ошибка запуска";$("trainingLog").textContent=e.message;$("startTraining").disabled=false}
+}
+async function stopTraining(){try{const r=await fetch(base()+"/api/training/stop",{method:"POST"});const d=await r.json();$("qualityNote").textContent=d.message||d.reason||"Запрос остановки отправлен";await refreshTraining()}catch(e){$("trainingLog").textContent=e.message}}
+function settings(){$("apiUrl").value=read(S,{}).apiUrl||"http://127.0.0.1:8000";$("settingsModal").classList.remove("hidden")}
+$("newChat").onclick=()=>{active=null;showView("chat");render();$("promptInput").focus()};
+$("searchChats").oninput=render;$("sendButton").onclick=()=>send($("promptInput").value);
+$("promptInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send(e.target.value)}};
+document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{$("promptInput").value=b.dataset.prompt});
+$("modeButton").onclick=()=>$("modeMenu").classList.toggle("hidden");
+$("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsModal").classList.add("hidden");
+$("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};
+$("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;
+$("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
+$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
+$("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
+$("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
+$("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
+render();check();
+})();
