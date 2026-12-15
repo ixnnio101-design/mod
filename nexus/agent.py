@@ -76,12 +76,12 @@ def run_agent(
     for item in passages:
         url = item.get("source_url")
         if url and not any(existing["url"] == url for existing in sources):
-            sources.append({"title": item["title"], "url": url})
+            sources.append({"id": len(sources) + 1, "title": item["title"], "url": url})
     if plan.tool == "research" and isinstance(tool_result, dict):
         for item in tool_result.get("sources", []):
             url = item.get("url")
             if url and not any(existing["url"] == url for existing in sources):
-                sources.append({"title": item.get("title", url), "url": url})
+                sources.append({"id": len(sources) + 1, "title": item.get("title", url), "url": url})
 
     return {
         "answer": answer,
