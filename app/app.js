@@ -27,7 +27,7 @@ function showView(v){
  view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
  $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
  $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
- if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshCandidates();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune()},3000)}
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshOpsMetrics();refreshCandidates();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshOpsMetrics();refreshFineTune()},3000)}
  else if(poll){clearInterval(poll);poll=null}
 }
 function append(role,content){const c=current();c.messages.push({role,content});save();render()}
@@ -78,6 +78,17 @@ async function refreshResources(){
   $("gpuVram").textContent=d.gpu?Math.round(d.gpu.vram_used_mb/1024*10)/10+" / "+Math.round(d.gpu.vram_total_mb/1024*10)/10+" GB":"—";
   $("gpuUsage").textContent=d.gpu?d.gpu.name+" · "+d.gpu.utilization_percent+"%":"NVIDIA-SMI недоступен";
  }catch{$("resourceNote").textContent="Мониторинг недоступен: проверь psutil и драйвер GPU."}
+}
+async function refreshOpsMetrics(){
+ try{
+  const r=await fetch(base()+"/api/ops/metrics");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("opsRequests").textContent=d.requests??0;
+  $("opsSuccess").textContent=d.success_rate==null?"—":Math.round(d.success_rate*100)+"%";
+  $("opsAverage").textContent=(d.avg_latency_ms??0)+" ms";
+  $("opsP95").textContent=(d.p95_latency_ms??0)+" ms";
+  $("opsRetrieved").textContent=d.avg_retrieved_chunks??0;
+  $("opsNote").textContent=d.requests?"Успешно: "+d.successful+" · ошибок: "+d.failed+" · "+d.privacy:"Пока нет записанных запросов. Метрики появятся после использования чата.";
+ }catch{$("opsNote").textContent="Метрики недоступны. Проверь подключение к API."}
 }
 async function refreshKnowledge(){
  try{const r=await fetch(base()+"/api/knowledge/stats");if(!r.ok)throw Error();const d=await r.json();$("sourceCount").textContent=d.sources??0;$("chunkCount").textContent=d.chunks??0}
@@ -225,7 +236,7 @@ $("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsM
 $("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};
 $("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;
 $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
-$("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
+$("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("refreshOps").onclick=refreshOpsMetrics;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
 $("prepareDataset").onclick=prepareDataset;$("refreshCandidates").onclick=refreshCandidates;
