@@ -86,6 +86,8 @@ def main() -> int:
     )
     model.config.use_cache = False
     model.gradient_checkpointing_enable()
+    if hasattr(model, "enable_input_require_grads"):
+        model.enable_input_require_grads()
 
     max_length = 384
 
