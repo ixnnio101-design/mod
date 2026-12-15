@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import math
 import threading
 from pathlib import Path
 from statistics import median
@@ -67,7 +68,7 @@ class Telemetry:
                 "SELECT latency_ms FROM chat_events ORDER BY latency_ms"
             ).fetchall()]
         count = int(totals["requests"])
-        p95 = latencies[min(len(latencies) - 1, int((len(latencies) - 1) * 0.95))] if latencies else 0.0
+        p95 = latencies[min(len(latencies) - 1, math.ceil(len(latencies) * 0.95) - 1)] if latencies else 0.0
         return {
             "requests": count,
             "successful": int(totals["successful"]),
