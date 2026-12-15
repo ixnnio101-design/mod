@@ -32,8 +32,14 @@ class MemoryStore:
             db.execute("""CREATE TABLE IF NOT EXISTS feedback(
                 id INTEGER PRIMARY KEY, rating INTEGER NOT NULL,
                 comment TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'general',
+                prompt TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '',
+                correction TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(feedback)").fetchall()}
+            for name in ("prompt", "answer", "correction"):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE feedback ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=20)
@@ -70,14 +76,30 @@ class MemoryStore:
             cur = db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
         return cur.rowcount > 0
 
-    def add_feedback(self, rating: int, comment: str = "", task_type: str = "general") -> dict:
+    def add_feedback(self, rating: int, comment: str = "", task_type: str = "general",
+                     prompt: str = "", answer: str = "", correction: str = "") -> dict:
         if rating not in (-1, 1):
             raise ValueError("Оценка должна быть -1 или 1.")
-        comment = comment.strip()[:2000]
+        comment, prompt = comment.strip()[:2000], prompt.strip()[:2000]
+        answer, correction = answer.strip()[:5000], correction.strip()[:5000]
         with self._connect() as db:
-            cur = db.execute("INSERT INTO feedback(rating,comment,task_type) VALUES(?,?,?)",
-                             (rating, comment, task_type[:40]))
+            cur = db.execute("""INSERT INTO feedback
+                (rating,comment,task_type,prompt,answer,correction) VALUES(?,?,?,?,?,?)""",
+                (rating, comment, task_type[:40], prompt, answer, correction))
         return {"saved": True, "id": cur.lastrowid}
+
+    def list_feedback(self, limit: int = 100) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute("""SELECT id,rating,comment,task_type,prompt,answer,correction,created_at
+                FROM feedback WHERE correction != '' ORDER BY id DESC LIMIT ?""",
+                (max(1, min(limit, 200)),)).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_feedback(self, feedback_id: int) -> dict | None:
+        with self._connect() as db:
+            row = db.execute("""SELECT id,rating,comment,task_type,prompt,answer,correction
+                FROM feedback WHERE id=?""", (feedback_id,)).fetchone()
+        return dict(row) if row else None
 
     def feedback_stats(self) -> dict:
         with self._connect() as db:
