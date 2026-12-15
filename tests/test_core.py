@@ -1,16 +1,49 @@
 import torch
+
 from nexus.config import ModelConfig
 from nexus.model import NexusLM
-from nexus.tokenizer import ByteTokenizer
+from nexus.tokenizer import CharacterTokenizer
 
-def test_tokenizer_round_trip():
- t=ByteTokenizer(); s="NEXUS — проверка UTF-8"; assert t.decode(t.encode(s))==s
+
+def test_character_tokenizer_round_trip_for_russian():
+    text = "NEXUS — проверка русского текста: ёжик 🛰"
+    tokenizer = CharacterTokenizer.train(text)
+    assert tokenizer.decode(tokenizer.encode(text)) == text
+
+
+def test_character_tokenizer_unknown_character():
+    tokenizer = CharacterTokenizer.train("abc")
+    assert tokenizer.encode("z") == [0]
+    assert tokenizer.decode([0]) == "�"
+
+
+def test_tokenizer_checkpoint_round_trip():
+    tokenizer = CharacterTokenizer.train("Привет, NEXUS!")
+    restored = CharacterTokenizer.from_dict(tokenizer.to_dict())
+    assert restored.decode(restored.encode("Привет, NEXUS!")) == "Привет, NEXUS!"
+
 
 def test_model_forward():
- m=NexusLM(ModelConfig(dim=32,n_layers=2,n_heads=4,seq_len=16)); x=torch.randint(0,256,(2,16)); logits,loss=m(x,x); assert logits.shape==(2,16,256); assert torch.isfinite(loss)
+    config = ModelConfig(vocab_size=32, dim=32, n_layers=2, n_heads=4, seq_len=16)
+    model = NexusLM(config)
+    ids = torch.randint(0, config.vocab_size, (2, 16))
+    logits, loss = model(ids, ids)
+    assert logits.shape == (2, 16, config.vocab_size)
+    assert torch.isfinite(loss)
+
 
 def test_context_limit():
- m=NexusLM(ModelConfig(dim=32,n_layers=1,n_heads=4,seq_len=8))
- try: m(torch.zeros((1,9),dtype=torch.long))
- except ValueError: return
- assert False,"Expected context length validation"
+    model = NexusLM(ModelConfig(vocab_size=8, dim=32, n_layers=1, n_heads=4, seq_len=8))
+    try:
+        model(torch.zeros((1, 9), dtype=torch.long))
+    except ValueError:
+        return
+    raise AssertionError("Expected context length validation")
+
+
+def test_invalid_vocabulary_size():
+    try:
+        ModelConfig(vocab_size=1).validate()
+    except ValueError:
+        return
+    raise AssertionError("Expected vocabulary size validation")
