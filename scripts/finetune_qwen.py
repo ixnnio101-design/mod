@@ -94,12 +94,14 @@ def main() -> int:
         model_id, torch_dtype=torch.float32, low_cpu_mem_usage=True,
         attn_implementation="eager",
     )
+    check_memory()
     model.config.use_cache = False
     model.gradient_checkpointing_enable()
     if hasattr(model, "enable_input_require_grads"):
         model.enable_input_require_grads()
 
-    max_length = 384
+    # Keep complete answers and prompts; never silently train on truncated targets.
+    max_length = 512
 
     def encode(item):
         messages = [{"role": "user", "content": item["prompt"]}]
@@ -111,8 +113,8 @@ def main() -> int:
             prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         prompt_ids = tokenizer(prompt_text, add_special_tokens=False)["input_ids"]
         answer_ids = tokenizer(item["answer"] + (tokenizer.eos_token or ""), add_special_tokens=False)["input_ids"]
-        answer_ids = answer_ids[: max_length // 2]
-        prompt_ids = prompt_ids[-(max_length - len(answer_ids)) :]
+        if len(answer_ids) > max_length // 2 or len(prompt_ids) + len(answer_ids) > max_length:
+            return None
         ids = prompt_ids + answer_ids
         labels = [-100] * len(prompt_ids) + answer_ids
         return (
@@ -120,8 +122,16 @@ def main() -> int:
             torch.tensor([labels], dtype=torch.long),
         )
 
-    encoded_train = [encode(item) for item in training]
-    encoded_valid = [encode(item) for item in validation]
+    encoded_train = [pair for item in training if (pair := encode(item)) is not None]
+    encoded_valid = [pair for item in validation if (pair := encode(item)) is not None]
+    log(
+        f"Usable examples after length checks: {len(encoded_train)} train, "
+        f"{len(encoded_valid)} validation."
+    )
+    if len(encoded_train) < 24 or len(encoded_valid) < 6:
+        log("Too many examples exceed the 512-token sequence budget; need at least 24 train and 6 validation examples.")
+        return 2
+    check_memory()
     adapter_out = Path(args.adapter_out)
     adapter_out.parent.mkdir(parents=True, exist_ok=True)
     active_exists = (adapter_out / "adapter_config.json").is_file()
@@ -166,8 +176,8 @@ def main() -> int:
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
         best_train = min(best_train, float(output.loss.detach()))
+        check_memory()
         if step == 1 or step % 10 == 0 or step == args.steps:
-            check_memory()
             log(f"step {step}/{args.steps} train_loss={float(output.loss.detach()):.6f} "
                 f"validation_loss=pending rss_gb={process.memory_info().rss / 1024**3:.2f}")
     candidate = evaluate(encoded_valid)
