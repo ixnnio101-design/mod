@@ -38,35 +38,41 @@ def fetch_page(url: str) -> tuple[str, str] | None:
     current = validate_public_url(url)
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept": "text/html,text/plain;q=0.9"})
-    for _ in range(4):
-        response = session.get(current, timeout=(5, 12), allow_redirects=False, stream=True)
-        if response.is_redirect:
-            target = response.headers.get("Location")
-            if not target:
-                return None
-            current = validate_public_url(urljoin(current, target))
-            continue
-        response.raise_for_status()
-        content_type = response.headers.get("Content-Type", "").lower()
-        if "text/html" not in content_type and "text/plain" not in content_type:
-            return None
-        data = bytearray()
-        for block in response.iter_content(65536):
-            data.extend(block)
-            if len(data) > MAX_PAGE_BYTES:
-                break
-        encoding = response.encoding or "utf-8"
-        raw = bytes(data).decode(encoding, errors="replace")
-        if "text/plain" in content_type:
-            return response.url, raw[:30000]
-        soup = BeautifulSoup(raw, "html.parser")
-        for element in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "form"]):
-            element.decompose()
-        title = soup.title.get_text(" ", strip=True) if soup.title else urlparse(response.url).netloc
-        main = soup.find("main") or soup.find("article") or soup.body or soup
-        text = main.get_text(" ", strip=True)
-        return title[:300], text[:30000]
-    return None
+    try:
+        for _ in range(4):
+            response = session.get(current, timeout=(5, 12), allow_redirects=False, stream=True)
+            try:
+                if response.is_redirect:
+                    target = response.headers.get("Location")
+                    if not target:
+                        return None
+                    current = validate_public_url(urljoin(current, target))
+                    continue
+                response.raise_for_status()
+                content_type = response.headers.get("Content-Type", "").lower()
+                if "text/html" not in content_type and "text/plain" not in content_type:
+                    return None
+                data = bytearray()
+                for block in response.iter_content(65536):
+                    data.extend(block)
+                    if len(data) > MAX_PAGE_BYTES:
+                        break
+                encoding = response.encoding or "utf-8"
+                raw = bytes(data).decode(encoding, errors="replace")
+                if "text/plain" in content_type:
+                    return response.url, raw[:30000]
+                soup = BeautifulSoup(raw, "html.parser")
+                for element in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "form"]):
+                    element.decompose()
+                title = soup.title.get_text(" ", strip=True) if soup.title else urlparse(response.url).netloc
+                main = soup.find("main") or soup.find("article") or soup.body or soup
+                text = main.get_text(" ", strip=True)
+                return title[:300], text[:30000]
+            finally:
+                response.close()
+        return None
+    finally:
+        session.close()
 
 
 def research_topic(query: str, knowledge: KnowledgeBase, max_results: int = 5) -> dict:
