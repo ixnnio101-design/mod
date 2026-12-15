@@ -11,3 +11,6 @@ data/checkpoints/*.pt
 models/
 data/knowledge.sqlite3
 data/runs/
+
+data/telemetry.sqlite3
+data/evaluation/*.json
