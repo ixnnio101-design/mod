@@ -1,40 +1,39 @@
 # NEXUS
 
-NEXUS is an experimental local-first AI workspace with a small decoder-only Transformer baseline, a local API, a browser chat interface and a controlled incremental-training loop.
+NEXUS is a local-first AI workspace. It combines a pretrained local language model, a persistent searchable knowledge base, internet research, and an experimental training sandbox.
 
-## Current limitations
+## Main assistant model
 
-The current network is a tiny character-level model trained from random initialization. It is a research baseline, not a capable general-purpose assistant. Training it longer will not turn it into a modern 1B-parameter language model. A pretrained base model is the next major quality milestone; this trainer is a safe foundation for experiments, not a substitute for large-scale pretraining.
+The default assistant is **Qwen3 0.6B Q4_0 GGUF** from the `ggml-org/Qwen3-0.6B-GGUF` repository. The model file is about 429 MB and is downloaded to `models/` on the first install request. The model is Apache-2.0 licensed; review the model card and license before redistribution.
 
-## Learning workflow
+The GGUF runtime is `llama-cpp-python`. Chat inference runs locally. The default context is 3072 tokens, batch size 128, and up to four CPU threads. GPU layers are enabled only when the installed llama.cpp build reports GPU offload support. Set `NEXUS_GPU_LAYERS=12` to change the offload amount. GPU offload is not guaranteed by a generic CPU-only package build.
 
-1. Put UTF-8 `.txt` material you have permission to use in `data/corpus/`.
-2. Open **Обучение** in the app and start a run.
-3. If a checkpoint exists, NEXUS resumes its weights and tokenizer instead of initializing random weights.
-4. The trainer evaluates on a held-out portion of the corpus and only promotes a checkpoint when validation loss improves over the previous checkpoint on that run's split.
-5. Checkpoints are written atomically. If a run fails to improve, the previous checkpoint remains.
+### Windows setup
 
-Use high-quality, factual, deduplicated sources. Do not add private data or copyrighted content without permission. Lower validation loss is only a proxy metric; it does not prove factual accuracy or broad capability.
+Use Python 3.11 or 3.12. Install the Microsoft C++ build tools and CMake if pip must compile llama-cpp-python from source. For NVIDIA acceleration, llama.cpp must be built with a CUDA backend compatible with the installed NVIDIA driver and CUDA toolkit. Otherwise it runs on CPU. The model can still run on CPU with 16 GB RAM, although generation may be slower.
 
-## Hardware safeguards
-
-The UI starts with a 10 GB process RAM budget and batch size 1. The trainer checks process memory periodically and stops when the threshold is reached. This is a safety stop, not a hard OS-level memory cap: Windows, CUDA drivers and other libraries may allocate memory outside the Python process. GPU memory is separate from system RAM.
-
-The GTX 1650 4 GB may or may not be exposed by the installed PyTorch/CUDA build. If CUDA is unavailable, training runs on CPU and will be slow. The defaults prioritize conservative memory use over speed.
-
-## Install
-
-Use Python 3.11+. Install a PyTorch build compatible with your NVIDIA driver, then:
+Install dependencies:
 
 ```bash
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Check GPU availability:
+If the llama-cpp-python installation fails, install its Windows-compatible wheel/build separately, then install the remaining requirements. Do not remove the package silently: without it NEXUS cannot run the GGUF model.
 
-```bash
-python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
-```
+## Internet research and persistent memory
+
+The **Обучение и знания** tab provides:
+- one-click download and loading of the Qwen3 GGUF model;
+- web search through DDGS;
+- retrieval of a small number of public HTML/text pages;
+- text extraction, chunking, deduplication and persistent storage in SQLite FTS5;
+- source links and retrieved passages injected into the local model prompt;
+- source/chunk counters.
+
+The research fetcher rejects non-HTTP(S), localhost, private and non-public IP destinations, limits page size and follows only a small number of validated redirects. It does not execute page scripts or download arbitrary files.
+
+**RAG is not weight training.** Research adds retrievable knowledge; it does not modify Qwen's neural weights. This is deliberate: blindly fine-tuning on scraped text can damage the model, amplify errors and create copyright/privacy problems. Real weight adaptation needs a separate curated dataset, supervised evaluation, a compatible training method and checkpoint rollback. The legacy character-model trainer remains available only as an experiment and does not train Qwen.
 
 ## Run
 
@@ -50,15 +49,14 @@ Terminal 2:
 python -m http.server 5173 --directory app
 ```
 
-Open http://127.0.0.1:5173.
+Open http://127.0.0.1:5173. The app uses the local API at http://127.0.0.1:8000 by default.
 
-## Direct training
+## Data locations
 
-```bash
-python scripts/train.py --data data/corpus --out data/checkpoints/nexus.pt --steps 3000 --batch-size 1 --seq-len 256 --ram-limit-gb 10
-```
-
-Add `--resume` to continue an existing checkpoint. The UI does this automatically when one exists.
+- `models/`: downloaded GGUF model (not committed to Git).
+- `data/knowledge.sqlite3`: persistent research knowledge base.
+- `data/corpus/`: optional text corpus for the legacy baseline trainer.
+- `data/checkpoints/`: legacy experimental checkpoints.
 
 ## Checks
 
@@ -67,3 +65,7 @@ python -m compileall -q nexus scripts tests
 pytest -q
 node --check app/app.js
 ```
+
+## Limitations
+
+Qwen3 0.6B is a compact model, not a frontier model. RAG improves access to material saved by research but cannot guarantee factual correctness. Web search may be rate-limited or unavailable; source quality must be checked. Fine-tuning, automated practical exercises with independent grading, and autonomous multi-step skill training are not implemented yet.
