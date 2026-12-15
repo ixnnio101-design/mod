@@ -27,7 +27,7 @@ function showView(v){
  view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
  $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
  $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
- if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshCandidates();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune()},3000)}
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshCandidates();refreshSemantic();refreshMemory();refreshAgent();refreshVision();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune();refreshSemantic()},5000)}
  else if(poll){clearInterval(poll);poll=null}
 }
 function append(role,content){const c=current();c.messages.push({role,content});save();render()}
@@ -48,8 +48,16 @@ async function send(raw){
   const r=await fetch(base()+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history,mode:"local"})});
   const d=await r.json();if(!r.ok)throw Error(d.detail||("HTTP "+r.status));
   let answer=d.answer||"Пустой ответ модели";
+  if(d.plan?.length)answer+="\n\nПлан: "+d.plan.join(" → ");
+  if(d.tools?.length)answer+="\nИнструменты: "+d.tools.map(t=>t.name+" ("+t.status+")").join(", ");
   if(d.sources?.length)answer+="\n\nИсточники:\n"+d.sources.map(s=>"["+s.id+"] "+s.title+" — "+s.url).join("\n");
-  append("assistant",answer)
+  append("assistant",answer);
+  const row=$("messages").querySelector(".message.assistant:last-child");
+  if(row){const controls=document.createElement("div");controls.className="actions";
+   for(const [rating,label] of [[1,"Полезно"],[-1,"Не помогло"]]){const button=document.createElement("button");button.textContent=label;button.onclick=async()=>{button.disabled=true;try{const correction=rating<0?(window.prompt("Если можешь, введи исправленный ответ. Он попадёт только в очередь на ручное одобрение:")||""):"";
+    const r=await fetch(base()+"/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rating,task_type:d.task_type||"general",prompt:message,answer:d.answer||"",correction})});if(!r.ok)throw Error("feedback error");button.textContent="Учтено";await refreshMemory()}catch{button.disabled=false}};controls.append(button)}
+   row.append(controls)
+  }
  }catch(e){append("assistant","Не удалось получить ответ: "+e.message);setStatus(false,"Проверь API и локальную модель")}
  finally{$("pending")?.remove();busy=false;$("sendButton").disabled=false}
 }
@@ -78,6 +86,73 @@ async function refreshResources(){
   $("gpuVram").textContent=d.gpu?Math.round(d.gpu.vram_used_mb/1024*10)/10+" / "+Math.round(d.gpu.vram_total_mb/1024*10)/10+" GB":"—";
   $("gpuUsage").textContent=d.gpu?d.gpu.name+" · "+d.gpu.utilization_percent+"%":"NVIDIA-SMI недоступен";
  }catch{$("resourceNote").textContent="Мониторинг недоступен: проверь psutil и драйвер GPU."}
+}
+async function refreshVision(){
+ try{const r=await fetch(base()+"/api/vision/status");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("visionNote").textContent=d.configured?("Модель: "+d.model+" · "+(d.loaded?"загружена":"будет загружена при первом запросе")+" · CPU"):"Vision отключён. Укажи NEXUS_VISION_MODEL=Salesforce/blip-vqa-base и перезапусти NEXUS.";
+ }catch(e){$("visionNote").textContent="Vision статус недоступен: "+e.message}
+}
+async function askVision(){
+ const file=$("visionFile").files[0],question=$("visionQuestion").value.trim();if(!file||!question){$("visionNote").textContent="Выбери изображение и задай вопрос.";return}
+ const form=new FormData();form.append("file",file);form.append("question",question);$("askVision").disabled=true;$("visionNote").textContent="Vision-модель анализирует изображение на CPU…";
+ try{const r=await fetch(base()+"/api/vision/ask",{method:"POST",body:form});const d=await r.json();if(!r.ok)throw Error(d.detail||"Анализ не удался");$("visionNote").textContent="Ответ ("+d.model+"): "+d.answer}
+ catch(e){$("visionNote").textContent="Ошибка vision: "+e.message}
+ finally{$("askVision").disabled=false}
+}
+async function ingestDocument(){
+ const file=$("documentFile").files[0];if(!file){$("documentNote").textContent="Сначала выбери файл.";return}
+ const form=new FormData();form.append("file",file);$("ingestDocument").disabled=true;$("documentNote").textContent="Извлекаю текст и сохраняю в локальную базу…";
+ try{const r=await fetch(base()+"/api/documents/ingest",{method:"POST",body:form});const d=await r.json();if(!r.ok)throw Error(d.detail||"Импорт не удался");
+  $("documentNote").textContent="Импортирован: "+d.filename+" · символов: "+d.characters_extracted+" · новых фрагментов: "+d.chunks_added;await refreshKnowledge();
+ }catch(e){$("documentNote").textContent="Ошибка импорта: "+e.message}
+ finally{$("ingestDocument").disabled=false}
+}
+async function refreshSemantic(){
+ try{const r=await fetch(base()+"/api/knowledge/semantic-status");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("semanticIndexed").textContent=d.indexed+" / "+d.chunks;$("semanticPending").textContent=d.pending;
+  $("semanticReranker").textContent=d.reranker_enabled?"Включён":"Выключен";
+  $("semanticNote").textContent=d.error||("Модель: "+d.model+". Индекс строится локально на CPU.");
+ }catch(e){$("semanticNote").textContent="Семантический индекс недоступен: "+e.message}
+}
+async function indexSemantic(){
+ $("indexSemantic").disabled=true;$("semanticNote").textContent="Загружаю embedding-модель и индексирую фрагменты. Первый запуск может занять время…";
+ try{const r=await fetch(base()+"/api/knowledge/index",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Индексация не удалась");
+  $("semanticNote").textContent="Добавлено сейчас: "+d.indexed_now+" · всего: "+d.indexed_total+" · осталось: "+d.pending;await refreshSemantic();
+ }catch(e){$("semanticNote").textContent="Ошибка индексации: "+e.message}
+ finally{$("indexSemantic").disabled=false}
+}
+async function refreshMemory(){
+ try{const r=await fetch(base()+"/api/memory");if(!r.ok)throw Error("API error");const d=await r.json();const host=$("memoryList");host.replaceChildren();
+  if(!d.memories.length){const p=document.createElement("p");p.textContent="Память пока пуста.";host.append(p)}
+  d.memories.forEach(item=>{const line=document.createElement("div");line.className="sourceItem";
+   const text=document.createElement("span");text.textContent="["+item.category+"] "+item.content;
+   const remove=document.createElement("button");remove.textContent="Удалить";remove.onclick=async()=>{remove.disabled=true;try{const r=await fetch(base()+"/api/memory/"+item.id,{method:"DELETE"});if(!r.ok)throw Error("delete failed");await refreshMemory()}catch(e){$("memoryNote").textContent=e.message;remove.disabled=false}};
+   line.append(text,remove);host.append(line)
+  });
+  $("memoryNote").textContent="Оценки ответов: "+d.feedback.positive+" положительных · "+d.feedback.negative+" отрицательных. Записи памяти добавляются только вручную.";
+  const fr=await fetch(base()+"/api/feedback");if(!fr.ok)throw Error("feedback queue unavailable");const fd=await fr.json();const queue=$("feedbackCorrections");queue.replaceChildren();
+  if(!fd.items.length){const p=document.createElement("p");p.textContent="Пока нет исправлений от пользователя.";queue.append(p)}
+  fd.items.forEach(item=>{const card=document.createElement("div");card.className="sourceItem";
+   const prompt=document.createElement("p");prompt.textContent="Запрос: "+item.prompt;
+   const correction=document.createElement("p");correction.textContent="Исправление: "+item.correction;
+   const approve=document.createElement("button");approve.className="primary";approve.textContent="Добавить исправление в набор обучения";
+   approve.onclick=async()=>{approve.disabled=true;try{const r=await fetch(base()+"/api/feedback/"+item.id+"/approve",{method:"POST"});const result=await r.json();if(!r.ok)throw Error(result.detail||"approval failed");approve.textContent=result.dataset.added?"Добавлено":"Уже есть";}catch(e){$("memoryNote").textContent=e.message;approve.disabled=false}};
+   card.append(prompt,correction,approve);queue.append(card);
+  });
+ }catch(e){$("memoryNote").textContent="Не удалось загрузить память: "+e.message}
+}
+async function saveMemory(){
+ const content=$("memoryContent").value.trim(),category=$("memoryCategory").value.trim()||"general";if(!content)return;
+ $("saveMemory").disabled=true;
+ try{const r=await fetch(base()+"/api/memory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content,category})});const d=await r.json();if(!r.ok)throw Error(d.detail||"save failed");
+  $("memoryContent").value="";$("memoryNote").textContent="Запись сохранена.";await refreshMemory();
+ }catch(e){$("memoryNote").textContent="Ошибка: "+e.message}
+ finally{$("saveMemory").disabled=false}
+}
+async function refreshAgent(){
+ try{const r=await fetch(base()+"/api/agent/status");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("agentCapabilities").textContent="Планировщик: "+d.planner+" · Инструменты: "+d.available_tools.join(", ")+" · Память: "+d.memory+" · Маршруты: "+Object.keys(d.routes).join(", ");
+ }catch(e){$("agentCapabilities").textContent="Возможности недоступны: "+e.message}
 }
 async function refreshKnowledge(){
  try{const r=await fetch(base()+"/api/knowledge/stats");if(!r.ok)throw Error();const d=await r.json();$("sourceCount").textContent=d.sources??0;$("chunkCount").textContent=d.chunks??0}
@@ -225,6 +300,7 @@ $("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsM
 $("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};
 $("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;
 $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
+$("askVision").onclick=askVision;$("ingestDocument").onclick=ingestDocument;$("indexSemantic").onclick=indexSemantic;$("refreshSemantic").onclick=refreshSemantic;$("saveMemory").onclick=saveMemory;$("memoryContent").onkeydown=e=>{if(e.key==="Enter")saveMemory()};
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;

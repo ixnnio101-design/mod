@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -14,15 +14,27 @@ from nexus.research import research_topic
 from nexus.training_manager import start_training, training_status, stop_training
 from nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning, rollback_adapter
 from nexus.dataset_curation import curation
+from nexus.agent import run_agent
+from nexus.agent_tools import ToolRegistry
+from nexus.memory_store import MemoryStore
+from nexus.semantic_index import SemanticIndex
+from nexus.tool_cache import ToolCache
+from nexus.document_ingest import extract_document, MAX_UPLOAD_BYTES
+from nexus import vision
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 knowledge = KnowledgeBase()
+semantic_index = SemanticIndex(knowledge)
+memory_store = MemoryStore()
+tool_registry = ToolRegistry(knowledge)
+tool_cache = ToolCache()
 app = FastAPI(title="NEXUS local AI", version="0.5.0")
 origins = os.getenv("NEXUS_ALLOWED_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173").split(",")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[x.strip() for x in origins if x.strip()],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )
 
@@ -75,6 +87,25 @@ class CandidatePrepareRequest(BaseModel):
 class CandidateEditRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=8000)
     answer: str = Field(min_length=2, max_length=12000)
+
+
+class MemoryRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+    category: str = Field(default="general", max_length=40)
+
+
+class FeedbackRequest(BaseModel):
+    rating: int = Field(ge=-1, le=1)
+    comment: str = Field(default="", max_length=2000)
+    task_type: str = Field(default="general", max_length=40)
+    prompt: str = Field(default="", max_length=2000)
+    answer: str = Field(default="", max_length=5000)
+    correction: str = Field(default="", max_length=5000)
+
+
+class ToolRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    arguments: dict = Field(default_factory=dict)
 
 
 
@@ -140,24 +171,113 @@ def chat(request: ChatRequest):
             status_code=503,
             detail="Предварительно обученная модель ещё не установлена. Открой вкладку «Обучение» и нажми «Установить модель».",
         )
-    messages = [m.model_dump() for m in request.history]
-    messages.append({"role": "user", "content": request.message})
-    passages = knowledge.search(request.message, limit=5)
-    context = ""
-    if passages:
-        context = "\n\n".join(
-            f"[{i}] {item['title']}\nURL: {item['source_url']}\n{item['content']}"
-            for i, item in enumerate(passages, 1)
-        )
     try:
-        answer = local_model.reply(messages, context=context)
+        result = run_agent(
+            request.message,
+            [m.model_dump() for m in request.history],
+            local_model,
+            knowledge,
+            semantic_index,
+            memory_store,
+            tool_registry,
+            tool_cache,
+        )
+        result.update({"model": local_model.status()["model"], "mode": "local"})
+        return result
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Local inference failed: {exc}") from exc
-    sources = []
-    for i, item in enumerate(passages, 1):
-        if not any(x["url"] == item["source_url"] for x in sources):
-            sources.append({"id": i, "title": item["title"], "url": item["source_url"]})
-    return {"answer": answer, "model": local_model.status()["model"], "mode": "local", "sources": sources}
+        raise HTTPException(status_code=500, detail=f"NEXUS agent failed: {exc}") from exc
+
+
+@app.get("/api/agent/status")
+def agent_status():
+    from nexus.task_planner import ROUTES
+    return {
+        "planner": "deterministic intent router",
+        "available_tools": ["calculator", "knowledge_search", "web_search", "research"],
+        "routes": ROUTES,
+        "memory": "explicit user-approved records only",
+        "semantic": semantic_index.status(),
+        "feedback": memory_store.feedback_stats(),
+    }
+
+
+@app.post("/api/tools/execute")
+def execute_tool(request: ToolRequest):
+    try:
+        cached = tool_cache.get(request.name, request.arguments) if request.name == "web_search" else None
+        if cached is not None:
+            return {"cached": True, "result": cached}
+        result = tool_registry.execute(request.name, request.arguments)
+        if request.name == "web_search":
+            tool_cache.set(request.name, request.arguments, result)
+        return {"cached": False, "result": result}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Tool failed: {exc}") from exc
+
+
+@app.get("/api/memory")
+def list_memory():
+    return {"memories": memory_store.list(), "feedback": memory_store.feedback_stats()}
+
+
+@app.post("/api/memory")
+def add_memory(request: MemoryRequest):
+    try:
+        return memory_store.add(request.content, request.category)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.delete("/api/memory/{memory_id}")
+def delete_memory(memory_id: int):
+    if not memory_store.delete(memory_id):
+        raise HTTPException(status_code=404, detail="Запись памяти не найдена.")
+    return {"deleted": True, "id": memory_id}
+
+
+@app.post("/api/feedback")
+def save_feedback(request: FeedbackRequest):
+    if request.rating not in (-1, 1):
+        raise HTTPException(status_code=422, detail="Оценка должна быть -1 или 1.")
+    return memory_store.add_feedback(
+        request.rating, request.comment, request.task_type,
+        request.prompt, request.answer, request.correction,
+    )
+
+
+@app.get("/api/feedback")
+def list_feedback():
+    return {"items": memory_store.list_feedback()}
+
+
+@app.post("/api/feedback/{feedback_id}/approve")
+def approve_feedback(feedback_id: int):
+    item = memory_store.get_feedback(feedback_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Отзыв с исправлением не найден.")
+    if not item["prompt"] or not item["correction"]:
+        raise HTTPException(status_code=409, detail="Для обучения нужны исходный запрос и исправленный ответ.")
+    try:
+        result = add_example(item["prompt"], item["correction"])
+        return {"approved": True, "dataset": result,
+                "note": "Исправление добавлено в проверенный набор. Дообучение не запускается автоматически."}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/knowledge/semantic-status")
+def semantic_status():
+    return semantic_index.status()
+
+
+@app.post("/api/knowledge/index")
+def index_knowledge():
+    try:
+        return semantic_index.index_pending(max_chunks=5000)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Семантическая индексация недоступна: {exc}") from exc
 
 
 @app.post("/api/research")
@@ -374,6 +494,45 @@ def check_practice(request: PracticeCheckRequest):
         "sources": [{"title": p["title"], "url": p["source_url"]} for p in passages],
         "note": "Автоматическая обратная связь модели, не независимая экспертная оценка.",
     }
+
+
+@app.get("/api/vision/status")
+def vision_status():
+    return vision.status()
+
+
+@app.post("/api/vision/ask")
+def ask_about_image(file: UploadFile = File(...), question: str = Form(...)):
+    try:
+        data = file.file.read(8 * 1024 * 1024 + 1)
+        return vision.answer_image(data, question)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    finally:
+        file.file.close()
+
+
+@app.post("/api/documents/ingest")
+def ingest_document(file: UploadFile = File(...)):
+    filename = file.filename or "document"
+    try:
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+        title, extracted = extract_document(filename, data)
+        digest = hashlib.sha256(data).hexdigest()
+        added = knowledge.add_document(f"local://document/{digest}", title, extracted)
+        return {
+            "filename": title,
+            "characters_extracted": len(extracted),
+            "chunks_added": added,
+            "knowledge": knowledge.stats(),
+            "note": "Текст документа сохранён локально. Для векторного поиска нажми «Построить семантический индекс».",
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        file.file.close()
 
 
 @app.get("/api/knowledge/search")

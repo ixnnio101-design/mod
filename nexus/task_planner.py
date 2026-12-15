@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+import re
+
+from nexus.skills import get_skill
+
+
+@dataclass(frozen=True)
+class TaskPlan:
+    task_type: str
+    steps: tuple[str, ...]
+    tool: str | None = None
+    tool_args: dict | None = None
+    system_hint: str = ""
+
+
+def plan_task(message: str) -> TaskPlan:
+    """Small-model-friendly intent router. It never executes model-generated code."""
+    text = message.strip()
+    lowered = text.casefold()
+
+    calculation_markers = ("посчитай", "вычисли", "сколько будет", "calculate", "compute")
+    if any(marker in lowered for marker in calculation_markers):
+        expression = text
+        for marker in calculation_markers:
+            index = lowered.find(marker)
+            if index >= 0:
+                tail = text[index + len(marker):]
+                match = re.search(r"[0-9][0-9\s()+\-*/%.]*", tail)
+                expression = match.group(0).strip() if match else tail.strip(" :—=?")
+                break
+        return TaskPlan(
+            task_type="calculation",
+            steps=get_skill("calculation").checklist,
+            tool="calculator",
+            tool_args={"expression": expression},
+            system_hint=get_skill("calculation").system_prompt,
+        )
+
+    research_markers = ("найди", "поищи", "исследуй", "актуальн", "последние данные", "источники", "search the web", "research")
+    if any(marker in lowered for marker in research_markers):
+        return TaskPlan(
+            task_type="research",
+            steps=get_skill("research").checklist,
+            tool="research",
+            tool_args={"query": text},
+            system_hint=get_skill("research").system_prompt,
+        )
+
+    code_markers = ("напиши код", "исправь код", "программ", "python", "javascript", "java", "c++", "код")
+    if any(marker in lowered for marker in code_markers):
+        return TaskPlan(
+            task_type="programming",
+            steps=get_skill("programming").checklist,
+            system_hint=get_skill("programming").system_prompt,
+        )
+
+    return TaskPlan(
+        task_type="general",
+        steps=get_skill("general").checklist,
+        system_hint=get_skill("general").system_prompt,
+    )
+
+
+# Model routing is deliberately capability-aware: until extra model weights are
+# installed, all routes fall back to the one available local model.
+ROUTES = {
+    "general": {"model": "qwen3-0.6b", "temperature": 0.25, "max_tokens": 700},
+    "research": {"model": "qwen3-0.6b", "temperature": 0.15, "max_tokens": 900},
+    "programming": {"model": "qwen3-0.6b", "temperature": 0.10, "max_tokens": 1100},
+    "calculation": {"model": "deterministic-tools", "temperature": 0.0, "max_tokens": 200},
+}
+
+
+def route_model(task_type: str) -> dict:
+    return dict(ROUTES.get(task_type, ROUTES["general"]))

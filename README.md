@@ -41,6 +41,14 @@ The Learning Center includes a source-backed curation queue. Research pages rema
 
 Curation records are stored in `data/finetuning/curation.sqlite3`.
 
+## Agent capabilities
+
+The agent layer adds deterministic task planning, task-specific skill profiles, model routing, an allow-listed tool registry, explicit long-term memory, response feedback, and a persistent TTL cache. Available tools are a safe arithmetic calculator, knowledge search, public web search, and bounded research ingestion. No shell or arbitrary code execution is exposed.
+
+The knowledge system can build a multilingual dense vector index locally. Open the Learning Center and choose **Построить семантический индекс**; the embedding model is downloaded on demand and indexing runs on CPU. An optional cross-encoder reranker can be enabled with `NEXUS_ENABLE_RERANKER=1`. See [agent architecture](docs/AGENT_ARCHITECTURE.md).
+
+TXT, Markdown, PDF and DOCX files can be imported into the local knowledge base. Optional image question-answering can be enabled by setting `NEXUS_VISION_MODEL=Salesforce/blip-vqa-base`; it is a separate CPU model and may be slow. Audio transcription is not included yet.
+
 ## Run
 
 Terminal 1:

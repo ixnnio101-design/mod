@@ -85,10 +85,16 @@ def start_finetuning(steps: int = 100, ram_limit_gb: float = 9.0) -> dict:
         snapshot = RUN_DIR / f"approved-{time.time_ns()}.jsonl"
         with _dataset_lock:
             snapshot.write_bytes(DATASET.read_bytes())
+        checkpoint_dir = RUN_DIR / "lora-checkpoint"
+        checkpoint_available = (
+            (checkpoint_dir / "metadata.json").is_file()
+            or (checkpoint_dir.with_name(checkpoint_dir.name + ".previous") / "metadata.json").is_file()
+        )
         args = [
             sys.executable, str(ROOT / "scripts" / "finetune_qwen.py"),
             "--dataset", str(snapshot),
             "--adapter-out", str(ADAPTER_DIR),
+            "--checkpoint-dir", str(checkpoint_dir),
             "--steps", str(steps),
             "--ram-limit-gb", str(ram_limit_gb),
         ]
@@ -106,7 +112,10 @@ def start_finetuning(steps: int = 100, ram_limit_gb: float = 9.0) -> dict:
         finally:
             handle.close()
         _log_path = log_file
-        return {"started": True, "pid": _process.pid, "mode": "CPU LoRA", **info}
+        return {
+            "started": True, "pid": _process.pid, "mode": "CPU LoRA",
+            "resuming_from_checkpoint": checkpoint_available, **info
+        }
 
 
 def status() -> dict:
@@ -119,6 +128,10 @@ def status() -> dict:
         "pid": process.pid if process else None,
         "return_code": process.poll() if process and not running else None,
         "log": log,
+        "checkpoint_available": (
+            (RUN_DIR / "lora-checkpoint" / "metadata.json").is_file()
+            or (RUN_DIR / "lora-checkpoint.previous" / "metadata.json").is_file()
+        ),
         **stats(),
     }
 
