@@ -1,6 +1,6 @@
 (()=> {
 const $=id=>document.getElementById(id), K="nexus.chats.v2", S="nexus.settings.v1";
-let chats=read(K,[]),active=chats[0]?.id||null,view="chat",poll=null,busy=false;
+let chats=read(K,[]),active=chats[0]?.id||null,view="chat",poll=null,busy=false,currentTask="";
 function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 function base(){return(read(S,{}).apiUrl||"http://127.0.0.1:8000").replace(/\/$/,"")}
 function save(){localStorage.setItem(K,JSON.stringify(chats))}
@@ -99,6 +99,28 @@ async function startTraining(){
  catch(e){$("trainingState").textContent="Ошибка запуска";$("trainingLog").textContent=e.message;$("startTraining").disabled=false}
 }
 async function stopTraining(){try{const r=await fetch(base()+"/api/training/stop",{method:"POST"});const d=await r.json();$("qualityNote").textContent=d.message||d.reason||"Запрос остановки отправлен";await refreshTraining()}catch(e){$("trainingLog").textContent=e.message}}
+
+async function generatePractice(){
+ const topic=$("practiceTopic").value.trim();if(!topic)return;
+ $("generatePractice").disabled=true;$("practiceTask").textContent="Готовлю задание по материалам базы…";$("practiceFeedback").textContent="";
+ try{
+  const r=await fetch(base()+"/api/practice/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({topic})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось создать задание");
+  currentTask=d.task;$("practiceTask").textContent=d.task;
+  if(d.sources?.length)$("practiceTask").textContent+="\\n\\nМатериалы: "+d.sources.map(s=>s.title+" — "+s.url).join(" | ");
+ }catch(e){$("practiceTask").textContent="Ошибка: "+e.message}
+ finally{$("generatePractice").disabled=false}
+}
+async function checkPractice(){
+ const answer=$("practiceAnswer").value.trim();if(!currentTask||!answer){$("practiceFeedback").textContent="Сначала создай задание и напиши ответ.";return}
+ $("checkPractice").disabled=true;$("practiceFeedback").textContent="Проверяю ход решения…";
+ try{
+  const r=await fetch(base()+"/api/practice/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:currentTask,answer})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||"Проверка не удалась");
+  $("practiceFeedback").textContent=d.feedback+"\\n\\n"+d.note;
+ }catch(e){$("practiceFeedback").textContent="Ошибка: "+e.message}
+ finally{$("checkPractice").disabled=false}
+}
 function settings(){$("apiUrl").value=read(S,{}).apiUrl||"http://127.0.0.1:8000";$("settingsModal").classList.remove("hidden")}
 $("newChat").onclick=()=>{active=null;showView("chat");render();$("promptInput").focus()};
 $("searchChats").oninput=render;$("sendButton").onclick=()=>send($("promptInput").value);
@@ -109,7 +131,7 @@ $("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsM
 $("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};
 $("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;
 $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
-$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
+$("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
 $("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
