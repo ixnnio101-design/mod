@@ -189,9 +189,17 @@ def dataset_candidates(status: str = Query(default="pending")):
 def prepare_dataset(request: CandidatePrepareRequest):
     if not local_model.ready:
         raise HTTPException(status_code=503, detail="Сначала установи и запусти локальную модель.")
-    passages = knowledge.search(request.topic, limit=8)
+    raw_passages = knowledge.search(request.topic, limit=10)
+    passages = []
+    seen_urls = set()
+    for passage in raw_passages:
+        if passage["source_url"] not in seen_urls:
+            seen_urls.add(passage["source_url"])
+            passages.append(passage)
+        if len(passages) >= 8:
+            break
     if len(passages) < 2:
-        raise HTTPException(status_code=404, detail="Недостаточно материалов. Сначала исследуй тему и добавь несколько источников.")
+        raise HTTPException(status_code=404, detail="Нужно минимум два разных источника. Сначала исследуй тему и добавь материалы.")
     source_map = {}
     blocks = []
     for index, passage in enumerate(passages, 1):
