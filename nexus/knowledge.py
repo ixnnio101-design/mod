@@ -82,7 +82,7 @@ class KnowledgeBase:
         phrase-match scores. Results are diversified to avoid filling the
         context window with chunks from one page.
         """
-        terms = list(dict.fromkeys(re.findall(r"[\\w]{2,}", query.casefold(), flags=re.UNICODE)))[:16]
+        terms = list(dict.fromkeys(re.findall(r"[\w]{2,}", query.casefold(), flags=re.UNICODE)))[:16]
         if not terms:
             return []
         expression = " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
