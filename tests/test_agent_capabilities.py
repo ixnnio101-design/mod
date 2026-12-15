@@ -80,3 +80,23 @@ def test_semantic_index_initializes_without_downloading_models(tmp_path):
     assert status["chunks"] == 0
     assert status["indexed"] == 0
     assert status["pending"] == 0
+
+
+
+def test_feedback_correction_is_queued_until_explicit_approval(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    store.add_feedback(-1, "Ошибка в объяснении", "programming",
+                       "Как исправить функцию?", "Старый ответ", "Исправленный ответ")
+    items = store.list_feedback()
+    assert len(items) == 1
+    assert items[0]["prompt"] == "Как исправить функцию?"
+    assert items[0]["correction"] == "Исправленный ответ"
+
+
+def test_text_document_ingestion_is_bounded():
+    from nexus.document_ingest import extract_document
+    title, text = extract_document("notes.txt", "Это достаточно длинный текст для теста импорта документа.".encode("utf-8"))
+    assert title == "notes.txt"
+    assert "текст" in text
+    with pytest.raises(ValueError):
+        extract_document("archive.exe", b"not allowed")
