@@ -54,13 +54,13 @@ def main() -> int:
                     examples.append({"prompt": prompt, "answer": answer})
             except (json.JSONDecodeError, AttributeError):
                 continue
-    if len(examples) < 12:
-        log(f"Need at least 12 valid examples; found {len(examples)}.")
+    if len(examples) < 30:
+        log(f"Need at least 30 valid examples; found {len(examples)}.")
         return 2
     random.shuffle(examples)
-    split = max(2, int(len(examples) * 0.2))
+    split = max(6, int(len(examples) * 0.2))
     validation, training = examples[:split], examples[split:]
-    if len(training) < 10:
+    if len(training) < 24:
         log("Not enough training examples after validation split.")
         return 2
 
