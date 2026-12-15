@@ -144,6 +144,20 @@ class LocalModel:
             self._state = "ready"
             self._error = None
 
+    @staticmethod
+    def _bounded_history(messages: list[dict], max_chars: int = 1500, max_messages: int = 8) -> list[dict]:
+        remaining = max_chars
+        bounded = []
+        for message in reversed(messages[-max_messages:]):
+            if remaining <= 0:
+                break
+            content = str(message.get("content", ""))
+            if len(content) > remaining:
+                content = content[-remaining:]
+            bounded.append({"role": message["role"], "content": content})
+            remaining -= len(content)
+        return list(reversed(bounded))
+
     def reply(self, messages: list[dict], context: str = "") -> str:
         with self._lock:
             model, tokenizer, backend = self._model, self._tokenizer, self._backend
@@ -157,9 +171,9 @@ class LocalModel:
                 "ставь ссылки [1], [2] рядом с соответствующими утверждениями. Если источников недостаточно, скажи об этом."
             )
             if context:
-                system += "\n\nKNOWLEDGE (retrieved passages):\n" + context[:10000]
+                system += "\n\nKNOWLEDGE (retrieved passages):\n" + context[:1800]
             payload = [{"role": "system", "content": system}]
-            payload.extend(messages[-12:])
+            payload.extend(self._bounded_history(messages))
             if tokenizer is not None:
                 import torch
                 try:
