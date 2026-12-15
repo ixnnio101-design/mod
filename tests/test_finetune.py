@@ -83,7 +83,7 @@ def test_finetune_uses_immutable_dataset_snapshot(tmp_path, monkeypatch):
     monkeypatch.setattr(finetune_manager, "_log_path", None)
     finetune_manager.DATA_DIR.mkdir(parents=True)
     finetune_manager.DATASET.write_text(
-        "".join(json.dumps({"prompt": f"Question {i}", "answer": f"Answer {i}"}) + "\\n" for i in range(50)),
+        "".join(json.dumps({"prompt": f"Question {i}", "answer": f"Answer {i}"}) + "\n" for i in range(50)),
         encoding="utf-8",
     )
     monkeypatch.setattr(finetune_manager.subprocess, "Popen", fake_popen)
