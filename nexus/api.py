@@ -222,10 +222,18 @@ def prepare_dataset(request: CandidatePrepareRequest):
     )
     try:
         raw = local_model.reply([{"role": "user", "content": prompt}])
-        match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
-        if not match:
-            raise ValueError("Модель не вернула JSON.")
-        payload = json.loads(match.group(0))
+        decoder = json.JSONDecoder()
+        payload = None
+        for offset, character in enumerate(raw):
+            if character != "{":
+                continue
+            try:
+                payload, _ = decoder.raw_decode(raw[offset:])
+                break
+            except json.JSONDecodeError:
+                continue
+        if not isinstance(payload, dict):
+            raise ValueError("Модель не вернула корректный JSON-объект.")
         items = payload.get("items", [])
         if not isinstance(items, list):
             raise ValueError("Поле items должно быть списком.")
