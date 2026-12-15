@@ -156,3 +156,29 @@ def test_api_exposes_model_research_practice_and_resource_routes():
     assert "/api/practice/generate" in paths
     assert "/api/practice/check" in paths
     assert "/api/system/resources" in paths
+
+
+
+def test_local_model_bounds_history_and_retrieved_context():
+    from nexus.local_model import LocalModel
+
+    captured = {}
+    class FakeLlama:
+        def create_chat_completion(self, messages, **kwargs):
+            captured["messages"] = messages
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    model = LocalModel()
+    model._model = FakeLlama()
+    model._backend = "llama.cpp GGUF"
+    history = [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": str(i) * 5000}
+        for i in range(12)
+    ]
+    assert model.reply(history, context="K" * 10000) == "ok"
+
+    payload = captured["messages"]
+    assert len(payload) <= 9
+    assert sum(len(item["content"]) for item in payload[1:]) <= 1500
+    assert payload[-1]["content"].endswith("11" * 750)
+    assert len(payload[0]["content"]) < 3000
