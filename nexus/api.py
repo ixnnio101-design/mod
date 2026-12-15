@@ -47,7 +47,17 @@ def begin_training(request:TrainingRequest):
 
 @app.get("/api/training/status")
 def get_training_status():
- return training_status()
+ status=training_status()
+ # Reload promoted weights after a run finishes so the chat uses the newly accepted checkpoint.
+ if not status["running"] and engine.path.is_file():
+  try:
+   stamp=engine.path.stat().st_mtime_ns
+   if stamp!=getattr(engine,"_loaded_mtime_ns",None):
+    engine.load()
+    engine._loaded_mtime_ns=stamp
+  except Exception as exc:
+   status["reload_error"]=str(exc)
+ return status
 
 @app.post("/api/training/stop")
 def halt_training():
