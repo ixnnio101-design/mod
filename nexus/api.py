@@ -14,6 +14,9 @@ from nexus.research import research_topic
 from nexus.training_manager import start_training, training_status, stop_training
 from nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning, rollback_adapter
 from nexus.dataset_curation import curation
+from nexus.telemetry import telemetry
+import time
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 knowledge = KnowledgeBase()
@@ -123,6 +126,12 @@ def health():
     }
 
 
+@app.get("/api/ops/metrics")
+def ops_metrics():
+    """Privacy-preserving operational metrics; message contents are never stored."""
+    return telemetry.summary()
+
+
 @app.get("/api/model/status")
 def model_status():
     return local_model.status()
@@ -135,6 +144,8 @@ def install_model():
 
 @app.post("/api/chat")
 def chat(request: ChatRequest):
+    request_id = uuid.uuid4().hex[:12]
+    started = time.perf_counter()
     if not local_model.ready:
         raise HTTPException(
             status_code=503,
@@ -152,12 +163,19 @@ def chat(request: ChatRequest):
     try:
         answer = local_model.reply(messages, context=context)
     except Exception as exc:
+        telemetry.record(request_id=request_id, success=False, latency_ms=(time.perf_counter()-started)*1000,
+                         backend=local_model.status().get("backend"), retrieved=len(passages),
+                         input_chars=len(request.message), output_chars=0)
         raise HTTPException(status_code=500, detail=f"Local inference failed: {exc}") from exc
+    telemetry.record(request_id=request_id, success=True, latency_ms=(time.perf_counter()-started)*1000,
+                     backend=local_model.status().get("backend"), retrieved=len(passages),
+                     input_chars=len(request.message), output_chars=len(answer))
     sources = []
     for i, item in enumerate(passages, 1):
         if not any(x["url"] == item["source_url"] for x in sources):
             sources.append({"id": i, "title": item["title"], "url": item["source_url"]})
-    return {"answer": answer, "model": local_model.status()["model"], "mode": "local", "sources": sources}
+    return {"answer": answer, "model": local_model.status()["model"], "mode": "local",
+            "request_id": request_id, "sources": sources}
 
 
 @app.post("/api/research")
