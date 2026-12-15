@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from nexus.knowledge import KnowledgeBase
-from nexus.local_model import model as local_model
+from nexus.model_manager import model as local_model
 from nexus.research import research_topic
 from nexus.training_manager import start_training, training_status, stop_training
 
