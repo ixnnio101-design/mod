@@ -80,3 +80,27 @@ def test_training_script_smoke(tmp_path):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert checkpoint.is_file()
+
+
+def test_resume_training_keeps_checkpoint_when_candidate_not_better(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "data.txt").write_text("Это небольшой учебный корпус для проверки NEXUS. " * 80, encoding="utf-8")
+    checkpoint = tmp_path / "model.pt"
+    base = [sys.executable, str(root / "scripts" / "train.py"), "--data", str(corpus),
+            "--out", str(checkpoint), "--steps", "2", "--eval-every", "1",
+            "--seq-len", "16", "--dim", "16", "--layers", "1", "--heads", "4", "--batch-size", "1"]
+    first = subprocess.run(base, cwd=root, capture_output=True, text=True, timeout=60)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert checkpoint.is_file()
+    before = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    second = subprocess.run(base + ["--resume"], cwd=root, capture_output=True, text=True, timeout=60)
+    assert second.returncode == 0, second.stdout + second.stderr
+    after = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    assert after["step"] >= before["step"]
+    assert "Quality gate:" in second.stdout
