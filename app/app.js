@@ -27,7 +27,7 @@ function showView(v){
  view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
  $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
  $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
- if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge()},3000)}
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshResources();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources()},3000)}
  else if(poll){clearInterval(poll);poll=null}
 }
 function append(role,content){const c=current();c.messages.push({role,content});save();render()}
@@ -67,6 +67,17 @@ async function installModel(){
  $("installModel").disabled=true;$("modelState").textContent="Запуск установки…";
  try{const r=await fetch(base()+"/api/model/install",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось начать установку");await refreshModel()}
  catch(e){$("modelState").textContent="Ошибка";$("modelDetail").textContent=e.message;$("installModel").disabled=false}
+}
+
+async function refreshResources(){
+ try{
+  const r=await fetch(base()+"/api/system/resources");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("processRam").textContent=d.process_ram_mb==null?"—":d.process_ram_mb+" MB";
+  $("systemRam").textContent=d.system_ram_used_gb==null?"—":d.system_ram_used_gb+" / "+d.system_ram_total_gb+" GB";
+  $("cpuUsage").textContent=d.cpu_percent==null?"—":Math.round(d.cpu_percent)+"%";
+  $("gpuVram").textContent=d.gpu?Math.round(d.gpu.vram_used_mb/1024*10)/10+" / "+Math.round(d.gpu.vram_total_mb/1024*10)/10+" GB":"—";
+  $("gpuUsage").textContent=d.gpu?d.gpu.name+" · "+d.gpu.utilization_percent+"%":"NVIDIA-SMI недоступен";
+ }catch{$("resourceNote").textContent="Мониторинг недоступен: проверь psutil и драйвер GPU."}
 }
 async function refreshKnowledge(){
  try{const r=await fetch(base()+"/api/knowledge/stats");if(!r.ok)throw Error();const d=await r.json();$("sourceCount").textContent=d.sources??0;$("chunkCount").textContent=d.chunks??0}
