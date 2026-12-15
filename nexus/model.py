@@ -4,7 +4,7 @@ from torch.nn import functional as F
 from nexus.config import ModelConfig
 
 class CausalAttention(nn.Module):
-    def __init__(self, c):
+    def __init__(self,c):
         super().__init__(); self.h=c.n_heads; self.d=c.dim//c.n_heads; self.qkv=nn.Linear(c.dim,3*c.dim,bias=False); self.proj=nn.Linear(c.dim,c.dim,bias=False); self.drop=c.dropout
     def forward(self,x):
         b,t,w=x.shape; q,k,v=self.qkv(x).view(b,t,3,self.h,self.d).permute(2,0,3,1,4).unbind(0)
@@ -14,12 +14,12 @@ class CausalAttention(nn.Module):
 class Block(nn.Module):
     def __init__(self,c):
         super().__init__(); self.n1=nn.LayerNorm(c.dim); self.attn=CausalAttention(c); self.n2=nn.LayerNorm(c.dim); self.ff=nn.Sequential(nn.Linear(c.dim,4*c.dim),nn.GELU(),nn.Linear(4*c.dim,c.dim)); self.drop=nn.Dropout(c.dropout)
-    def forward(self,x): return x+self.drop(self.ff(self.n2(x))) if False else self._forward(x)
-    def _forward(self,x):
-        x=x+self.drop(self.attn(self.n1(x))); return x+self.drop(self.ff(self.n2(x)))
+    def forward(self,x):
+        x=x+self.drop(self.attn(self.n1(x)))
+        return x+self.drop(self.ff(self.n2(x)))
 
 class NexusLM(nn.Module):
-    def __init__(self,c: ModelConfig):
+    def __init__(self,c:ModelConfig):
         super().__init__(); c.validate(); self.config=c; self.tok=nn.Embedding(c.vocab_size,c.dim); self.pos=nn.Embedding(c.seq_len,c.dim); self.blocks=nn.ModuleList([Block(c) for _ in range(c.n_layers)]); self.norm=nn.LayerNorm(c.dim); self.head=nn.Linear(c.dim,c.vocab_size,bias=False); self.head.weight=self.tok.weight; self.apply(self.init_weights)
     @staticmethod
     def init_weights(m):

@@ -25,7 +25,7 @@ Put legally usable UTF-8 text files in `data/corpus/`. Do not commit private, pe
 python scripts/train.py --data data/corpus --out data/checkpoints/nexus.pt --steps 2000 --batch-size 4 --seq-len 128 --dim 128 --layers 4 --heads 4
 ```
 
-These are starter settings, not a capable assistant recipe. Reduce dimensions and batch size if memory is insufficient. Run API with `uvicorn nexus.api:app --host 127.0.0.1 --port 8000`, then open `app/index.html`. The chat endpoint returns 503 until a trained checkpoint exists.
+These are starter settings, not a capable assistant recipe. Reduce dimensions and batch size if memory is insufficient. Run the API with `uvicorn nexus.api:app --host 127.0.0.1 --port 8000`. In another terminal run `python -m http.server 5173 --directory app` and open http://127.0.0.1:5173. The chat endpoint returns 503 until a trained checkpoint exists.
 
 ## Next
 Build curated instruction data, implement streaming/cancellation and durable memory, add held-out reasoning/code/factuality evaluations, then optimize only when tests show a measurable gain. Device power affects latency and model size that fits in memory; different checkpoints can have different quality.
