@@ -1,34 +1,22 @@
 name: NEXUS checks
-
 on:
   push:
-    paths:
-      - "nexus/**"
-      - ".github/workflows/nexus-checks.yml"
+    paths: ["app/**", "nexus/**", "scripts/**", "tests/**", "requirements.txt", ".github/workflows/nexus-checks.yml"]
   pull_request:
-    paths:
-      - "nexus/**"
-      - ".github/workflows/nexus-checks.yml"
+    paths: ["app/**", "nexus/**", "scripts/**", "tests/**", "requirements.txt", ".github/workflows/nexus-checks.yml"]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  syntax:
+  checks:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Check JavaScript syntax
-        run: node --check nexus/app.js
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Check Python syntax
-        run: python -m compileall -q nexus
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements.txt
+      - run: python -m compileall -q nexus scripts tests
+      - run: pytest -q
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: node --check app/app.js

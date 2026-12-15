@@ -1,0 +1,1 @@
+Place UTF-8 plain-text training documents here as .txt files. Keep private, personal and copyrighted material out of the repository.
