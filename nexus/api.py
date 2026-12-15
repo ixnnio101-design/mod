@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,8 @@ from nexus.agent_tools import ToolRegistry
 from nexus.memory_store import MemoryStore
 from nexus.semantic_index import SemanticIndex
 from nexus.tool_cache import ToolCache
+from nexus.document_ingest import extract_document, MAX_UPLOAD_BYTES
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 knowledge = KnowledgeBase()
@@ -465,6 +467,27 @@ def check_practice(request: PracticeCheckRequest):
         "sources": [{"title": p["title"], "url": p["source_url"]} for p in passages],
         "note": "Автоматическая обратная связь модели, не независимая экспертная оценка.",
     }
+
+
+@app.post("/api/documents/ingest")
+def ingest_document(file: UploadFile = File(...)):
+    filename = file.filename or "document"
+    try:
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+        title, extracted = extract_document(filename, data)
+        digest = hashlib.sha256(data).hexdigest()
+        added = knowledge.add_document(f"local://document/{digest}", title, extracted)
+        return {
+            "filename": title,
+            "characters_extracted": len(extracted),
+            "chunks_added": added,
+            "knowledge": knowledge.stats(),
+            "note": "Текст документа сохранён локально. Для векторного поиска нажми «Построить семантический индекс».",
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        file.file.close()
 
 
 @app.get("/api/knowledge/search")
