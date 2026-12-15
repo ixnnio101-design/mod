@@ -24,7 +24,7 @@ The reranker runs on CPU. If it fails to load, dense retrieval continues without
 
 ## Memory and feedback
 
-Long-term memory is opt-in. The app only saves entries added in the Learning Center; it does not silently extract personal facts from conversations. Entries can be listed and deleted. Thumbs-up/down feedback is stored separately and is not automatically promoted into LoRA training data.
+Long-term memory is opt-in. The app only saves entries added in the Learning Center; it does not silently extract personal facts from conversations. Entries can be listed and deleted. Thumbs-up/down feedback is stored separately. A user can submit a corrected answer; corrected examples appear in a review queue and enter the LoRA dataset only after explicit approval.
 
 ## Documents and images
 
