@@ -41,3 +41,22 @@ def test_api_exposes_real_finetuning_routes():
     assert "/api/finetune/status" in paths
     assert "/api/finetune/start" in paths
     assert "/api/finetune/stop" in paths
+
+
+
+def test_adapter_rollback_swaps_current_and_previous_versions(tmp_path, monkeypatch):
+    current = tmp_path / "adapter"
+    previous = tmp_path / "adapter.previous"
+    current.mkdir()
+    previous.mkdir()
+    (current / "adapter_config.json").write_text('{"version":"new"}', encoding="utf-8")
+    (previous / "adapter_config.json").write_text('{"version":"old"}', encoding="utf-8")
+    monkeypatch.setattr(finetune_manager, "ADAPTER_DIR", current)
+    monkeypatch.setattr(finetune_manager, "PREVIOUS_ADAPTER_DIR", previous)
+    monkeypatch.setattr(finetune_manager, "_process", None)
+
+    result = finetune_manager.rollback_adapter()
+
+    assert result["rolled_back"] is True
+    assert '"old"' in (current / "adapter_config.json").read_text(encoding="utf-8")
+    assert '"new"' in (previous / "adapter_config.json").read_text(encoding="utf-8")
