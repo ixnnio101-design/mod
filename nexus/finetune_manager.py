@@ -60,7 +60,7 @@ def stats() -> dict:
         dataset_display = str(DATASET)
     return {
         "examples": count,
-        "minimum_examples": 30,
+        "minimum_examples": 50,
         "adapter_exists": (ADAPTER_DIR / "adapter_config.json").is_file(),
         "previous_adapter_exists": (PREVIOUS_ADAPTER_DIR / "adapter_config.json").is_file(),
         "dataset_path": dataset_display,
