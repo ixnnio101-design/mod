@@ -77,7 +77,7 @@ class SemanticIndex:
             with self.knowledge._connect() as db:
                 rows = db.execute("""SELECT c.id,c.title,c.content FROM chunks c
                     LEFT JOIN chunk_vectors v ON v.chunk_id=c.id
-                    WHERE v.chunk_id IS NULL ORDER BY c.id LIMIT ?""", (max_chunks,)).fetchall()
+                    WHERE (v.chunk_id IS NULL OR v.model_name != ?) ORDER BY c.id LIMIT ?""", (self.model_name, max_chunks)).fetchall()
             indexed = 0
             for offset in range(0, len(rows), batch_size):
                 batch = rows[offset:offset + batch_size]
