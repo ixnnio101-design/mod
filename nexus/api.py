@@ -39,6 +39,15 @@ class TrainingRequest(BaseModel):
     ram_limit_gb: float = Field(default=10.0, ge=4.0, le=12.0)
 
 
+
+class PracticeRequest(BaseModel):
+    topic: str = Field(min_length=2, max_length=400)
+
+
+class PracticeCheckRequest(BaseModel):
+    task: str = Field(min_length=2, max_length=4000)
+    answer: str = Field(min_length=1, max_length=8000)
+
 class ResearchRequest(BaseModel):
     query: str = Field(min_length=2, max_length=400)
     max_results: int = Field(default=5, ge=1, le=8)
@@ -97,6 +106,58 @@ def research(request: ResearchRequest):
         return research_topic(request.query, knowledge, request.max_results)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Поиск или загрузка материалов не удались: {exc}") from exc
+
+
+
+@app.post("/api/practice/generate")
+def generate_practice(request: PracticeRequest):
+    if not local_model.ready:
+        raise HTTPException(status_code=503, detail="Сначала установи локальную модель.")
+    passages = knowledge.search(request.topic, limit=5)
+    if not passages:
+        raise HTTPException(status_code=404, detail="В базе пока нет материалов по этой теме. Сначала исследуй тему.")
+    context = "\\n\\n".join(
+        f"[{i}] {p['title']}\\n{p['content']}" for i, p in enumerate(passages, 1)
+    )
+    prompt = (
+        "Составь одно содержательное практическое задание по теме: " + request.topic
+        + ". Опирайся на материалы. Не показывай решение и правильный ответ. "
+        + "Укажи условие, что требуется сделать и критерии хорошего ответа."
+    )
+    try:
+        task = local_model.reply([{"role": "user", "content": prompt}], context=context)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Не удалось создать задание: {exc}") from exc
+    return {
+        "task": task,
+        "topic": request.topic,
+        "sources": [{"title": p["title"], "url": p["source_url"]} for p in passages],
+    }
+
+
+@app.post("/api/practice/check")
+def check_practice(request: PracticeCheckRequest):
+    if not local_model.ready:
+        raise HTTPException(status_code=503, detail="Сначала установи локальную модель.")
+    passages = knowledge.search(request.task, limit=5)
+    context = "\\n\\n".join(
+        f"[{i}] {p['title']}\\n{p['content']}" for i, p in enumerate(passages, 1)
+    )
+    prompt = (
+        "Проверь ответ ученика на задание. Не ставь школьную оценку и не выдавай уверенность "
+        "там, где источников мало. Раздели ответ на: что верно, что требует исправления, "
+        "чего не хватает, пример улучшения.\\nЗадание:\\n" + request.task
+        + "\\nОтвет ученика:\\n" + request.answer
+    )
+    try:
+        feedback = local_model.reply([{"role": "user", "content": prompt}], context=context)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Не удалось проверить ответ: {exc}") from exc
+    return {
+        "feedback": feedback,
+        "sources": [{"title": p["title"], "url": p["source_url"]} for p in passages],
+        "note": "Автоматическая обратная связь модели, не независимая экспертная оценка.",
+    }
 
 
 @app.get("/api/knowledge/search")
