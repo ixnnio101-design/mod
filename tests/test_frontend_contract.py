@@ -32,3 +32,9 @@ def test_setup_installs_cpu_torch_before_project_requirements():
     cpu_install = setup.index("https://download.pytorch.org/whl/cpu")
     requirements_install = setup.index("pip install -r requirements.txt")
     assert cpu_install < requirements_install
+
+
+
+def test_local_ui_server_binds_only_to_loopback():
+    start = (ROOT / "start.bat").read_text(encoding="utf-8")
+    assert "--bind 127.0.0.1" in start
