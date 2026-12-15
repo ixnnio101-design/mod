@@ -52,7 +52,7 @@ def stats() -> dict:
         "examples": count,
         "minimum_examples": 12,
         "adapter_exists": (ADAPTER_DIR / "adapter_config.json").is_file(),
-        "dataset_path": str(DATASET.relative_to(ROOT)),
+        "dataset_path": dataset_display,
     }
 
 
