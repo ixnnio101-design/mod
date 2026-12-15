@@ -146,7 +146,23 @@ class SemanticIndex:
                 ranked.append({"title": row["title"], "source_url": row["source_url"],
                                "content": row["content"], "semantic_score": score})
             ranked.sort(key=lambda x: x["semantic_score"], reverse=True)
-            return self._rerank(query, ranked[:max(8, min(30, limit * 4))])[:max(1, min(limit, 10))]
+            candidates = {}
+            cap = max(8, min(30, limit * 4))
+            for method, rows in (("dense", ranked[:cap]), ("bm25", self.knowledge.search(query, limit=cap))):
+                for position, row in enumerate(rows, 1):
+                    key = (row["source_url"], row["content"])
+                    item = candidates.setdefault(key, {
+                        "title": row["title"], "source_url": row["source_url"],
+                        "content": row["content"], "retrieval_score": 0.0,
+                        "retrieval_methods": [],
+                    })
+                    item["retrieval_score"] += 1.0 / (60 + position)
+                    item["retrieval_methods"].append(method)
+                    if "semantic_score" in row:
+                        item["semantic_score"] = row["semantic_score"]
+            fused = sorted(candidates.values(), key=lambda x: x["retrieval_score"], reverse=True)
+            reranked = self._rerank(query, fused[:cap])
+            return reranked[:max(1, min(limit, 10))]
         except Exception:
             # Keep the application usable when the optional embedding model
             # cannot be downloaded or initialized.
