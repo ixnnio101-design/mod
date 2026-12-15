@@ -1,4 +1,5 @@
 import json
+import json
 
 import pytest
 
@@ -40,3 +41,44 @@ def test_candidate_json_sources_survive_reopen(tmp_path):
     reopened = DatasetCuration(path)
     item = reopened.list()[0]
     assert item["sources"][0]["evidence"] == "Python is a programming language."
+
+def test_dataset_api_keeps_generated_examples_pending_until_approval(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from nexus import api
+    from nexus.dataset_curation import DatasetCuration
+
+    store = DatasetCuration(tmp_path / "curation.sqlite3")
+    monkeypatch.setattr(api, "curation", store)
+    monkeypatch.setattr(api, "knowledge", SimpleNamespace(search=lambda *args, **kwargs: [
+        {"title": "Python intro", "source_url": "https://docs.example/python", "content": "Python is a programming language."},
+        {"title": "Python loops", "source_url": "https://docs.example/loops", "content": "A for loop iterates over items."},
+    ]))
+    monkeypatch.setattr(api, "local_model", SimpleNamespace(
+        ready=True,
+        reply=lambda messages: json.dumps({"items": [{
+            "prompt": "What does a for loop do?",
+            "answer": "It iterates over items in an iterable.",
+            "source_ids": ["S2"],
+        }]}),
+    ))
+    approved = []
+    def fake_add(prompt, answer):
+        approved.append((prompt, answer))
+        return {"added": True, "examples": len(approved)}
+    monkeypatch.setattr(api, "add_example", fake_add)
+
+    client = TestClient(api.app)
+    response = client.post("/api/dataset/prepare", json={"topic": "Python", "max_candidates": 2})
+    assert response.status_code == 200, response.text
+    assert response.json()["created"] == 1
+    pending = client.get("/api/dataset/candidates?status=pending").json()
+    assert len(pending["candidates"]) == 1
+    assert pending["candidates"][0]["status"] == "pending"
+    assert approved == []
+
+    candidate_id = pending["candidates"][0]["id"]
+    result = client.post(f"/api/dataset/candidates/{candidate_id}/approve")
+    assert result.status_code == 200, result.text
+    assert result.json()["candidate"]["status"] == "approved"
+    assert len(approved) == 1
