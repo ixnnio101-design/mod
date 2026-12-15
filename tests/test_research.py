@@ -44,5 +44,5 @@ def test_research_rejects_non_global_dns_results(monkeypatch):
         "getaddrinfo",
         lambda *args, **kwargs: [(None, None, None, None, ("10.0.0.8", 80))],
     )
-    with pytest.raises(ValueError, match="локальных"):
+    with pytest.raises(ValueError, match="локальным"):
         research.validate_public_url("http://internal.example")
