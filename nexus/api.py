@@ -34,7 +34,7 @@ origins = os.getenv("NEXUS_ALLOWED_ORIGINS", "http://127.0.0.1:5173,http://local
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[x.strip() for x in origins if x.strip()],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )
 
