@@ -60,7 +60,7 @@ async function refreshModel(){
   $("modelState").textContent=labels[d.state]||d.state;$("modelDotState").classList.toggle("active",d.ready);
   $("installModel").disabled=["downloading","loading"].includes(d.state)||d.ready;
   $("installModel").textContent=d.ready?"✓ Модель готова":d.downloaded?"Запустить модель":"↓ Установить модель";
-  $("modelDetail").textContent=d.error|| (d.ready?"Режим: "+d.backend+" · LoRA: "+(d.adapter_active?"активен":"нет")+" · GPU-слоёв: "+d.gpu_layers:(d.adapter_active?"Найден адаптер: после перезапуска загрузится версия с дообученными весами.":"Загрузка около 429 МБ, затем модель запускается локально."));
+  $("modelDetail").textContent=d.error|| (d.ready?"Режим: "+d.backend+" · LoRA: "+(d.adapter_active?"активен":d.adapter_available?"сохранён — перезапусти NEXUS":"нет")+" · GPU-слоёв: "+d.gpu_layers:(d.adapter_active?"Найден адаптер: после перезапуска загрузится версия с дообученными весами.":"Загрузка около 429 МБ, затем модель запускается локально."));
  }catch(e){$("modelState").textContent="API недоступен";$("modelDetail").textContent=e.message}
 }
 async function installModel(){
