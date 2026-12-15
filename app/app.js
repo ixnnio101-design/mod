@@ -27,7 +27,7 @@ function showView(v){
  view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
  $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
  $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
- if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshResources();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources()},3000)}
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune()},3000)}
  else if(poll){clearInterval(poll);poll=null}
 }
 function append(role,content){const c=current();c.messages.push({role,content});save();render()}
@@ -60,7 +60,7 @@ async function refreshModel(){
   $("modelState").textContent=labels[d.state]||d.state;$("modelDotState").classList.toggle("active",d.ready);
   $("installModel").disabled=["downloading","loading"].includes(d.state)||d.ready;
   $("installModel").textContent=d.ready?"✓ Модель готова":d.downloaded?"Запустить модель":"↓ Установить модель";
-  $("modelDetail").textContent=d.error|| (d.ready?"Файл: "+d.size_mb+" МБ · GPU-слоёв: "+d.gpu_layers:"Загрузка около 429 МБ, затем модель запускается локально.");
+  $("modelDetail").textContent=d.error|| (d.ready?"Режим: "+d.backend+" · LoRA: "+(d.adapter_active?"активен":d.adapter_available?"сохранён — перезапусти NEXUS":"нет")+" · GPU-слоёв: "+d.gpu_layers:(d.adapter_active?"Найден адаптер: после перезапуска загрузится версия с дообученными весами.":"Загрузка около 429 МБ, затем модель запускается локально."));
  }catch(e){$("modelState").textContent="API недоступен";$("modelDetail").textContent=e.message}
 }
 async function installModel(){
@@ -111,6 +111,43 @@ async function startTraining(){
 }
 async function stopTraining(){try{const r=await fetch(base()+"/api/training/stop",{method:"POST"});const d=await r.json();$("qualityNote").textContent=d.message||d.reason||"Запрос остановки отправлен";await refreshTraining()}catch(e){$("trainingLog").textContent=e.message}}
 
+
+async function refreshFineTune(){
+ try{
+  const r=await fetch(base()+"/api/finetune/status");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("finetuneDatasetState").textContent="Проверенных примеров: "+d.examples+" · минимум для запуска: "+d.minimum_examples+" · адаптер: "+(d.adapter_exists?"сохранён":"ещё нет");
+  $("finetuneState").textContent=d.running?"Дообучение выполняется":d.return_code===0?"Последний запуск завершён":d.examples<d.minimum_examples?"Нужно добавить примеры":"Готово к запуску";
+  $("finetuneDot").classList.toggle("active",d.running);$("startFinetune").disabled=d.running||d.examples<d.minimum_examples;$("stopFinetune").disabled=!d.running;
+  $("finetuneLog").textContent=d.log||"Журнал пока пуст.";
+ }catch(e){$("finetuneState").textContent="API недоступен";$("finetuneLog").textContent=e.message}
+}
+async function saveFinetuneExample(){
+ const prompt=$("finetunePrompt").value.trim(),answer=$("finetuneAnswer").value.trim();if(!prompt||!answer)return;
+ $("saveFinetuneExample").disabled=true;
+ try{
+  const r=await fetch(base()+"/api/finetune/examples",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,answer})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось сохранить пример");
+  $("finetuneDatasetState").textContent=d.added?"Пример добавлен. Всего: "+d.examples:"Такой пример уже есть. Всего: "+d.examples;
+  if(d.added){$("finetunePrompt").value="";$("finetuneAnswer").value=""}
+  await refreshFineTune();
+ }catch(e){$("finetuneState").textContent="Ошибка: "+e.message}
+ finally{$("saveFinetuneExample").disabled=false}
+}
+async function startFineTune(){
+ const steps=Math.max(10,Math.min(10000,Number($("finetuneSteps").value)||100));
+ const ram_limit_gb=Math.max(4,Math.min(12,Number($("finetuneRam").value)||9));
+ $("startFinetune").disabled=true;
+ try{
+  const r=await fetch(base()+"/api/finetune/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({steps,ram_limit_gb})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось запустить дообучение");
+  await refreshFineTune();
+ }catch(e){$("finetuneState").textContent="Ошибка запуска";$("finetuneLog").textContent=e.message;$("startFinetune").disabled=false}
+}
+async function stopFineTune(){
+ try{const r=await fetch(base()+"/api/finetune/stop",{method:"POST"});const d=await r.json();$("finetuneState").textContent=d.message||d.reason||"Запрос остановки отправлен";await refreshFineTune()}
+ catch(e){$("finetuneLog").textContent=e.message}
+}
+
 async function generatePractice(){
  const topic=$("practiceTopic").value.trim();if(!topic)return;
  $("generatePractice").disabled=true;$("practiceTask").textContent="Готовлю задание по материалам базы…";$("practiceFeedback").textContent="";
@@ -145,6 +182,7 @@ $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView(
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
+$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
 $("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
 render();check();
 })();
