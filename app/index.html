@@ -23,7 +23,7 @@
 <textarea id="finetuneAnswer" rows="4" maxlength="12000" placeholder="Напиши точный ответ, которому модель должна научиться…"></textarea>
 <div id="finetuneDatasetState" class="muted">Проверенных примеров: 0 · минимум для запуска: 30</div>
 <div class="actions"><label>Шаги <input id="finetuneSteps" type="number" min="10" max="10000" value="100"></label><label>Лимит RAM, ГБ <input id="finetuneRam" type="number" min="4" max="12" value="9"></label></div>
-<div class="actions"><button id="startFinetune" class="primary">▶ Дообучить веса</button><button id="stopFinetune" disabled>■ Остановить</button><button id="refreshFinetune">Обновить</button></div>
+<div class="actions"><button id="startFinetune" class="primary">▶ Дообучить веса</button><button id="stopFinetune" disabled>■ Остановить</button><button id="rollbackFinetune" disabled>↶ Откатить адаптер</button><button id="refreshFinetune">Обновить</button></div>
 <div class="statusLine"><span id="finetuneState">Ожидание примеров</span><span id="finetuneDot"></span></div>
 <pre id="finetuneLog">Журнал дообучения появится здесь.</pre>
 </article>
