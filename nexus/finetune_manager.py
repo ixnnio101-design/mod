@@ -45,15 +45,16 @@ def add_example(prompt: str, answer: str) -> dict:
 
 def stats() -> dict:
     count = 0
-    if DATASET.exists():
-        with DATASET.open(encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    item = json.loads(line)
-                    if item.get("prompt") and item.get("answer"):
+    with _dataset_lock:
+        if DATASET.exists():
+            with DATASET.open(encoding="utf-8") as handle:
+                for line in handle:
+                    try:
+                        item = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(item, dict) and item.get("prompt") and item.get("answer"):
                         count += 1
-                except json.JSONDecodeError:
-                    pass
     try:
         dataset_display = str(DATASET.relative_to(ROOT))
     except ValueError:
@@ -79,7 +80,6 @@ def start_finetuning(steps: int = 100, ram_limit_gb: float = 9.0) -> dict:
             )
         RUN_DIR.mkdir(parents=True, exist_ok=True)
         log_file = RUN_DIR / "latest-lora-training.log"
-        handle = log_file.open("w", encoding="utf-8")
         # Freeze the exact dataset used by this run. Later approvals must not
         # mutate the input while the trainer is reading it.
         snapshot = RUN_DIR / f"approved-{time.time_ns()}.jsonl"
@@ -92,6 +92,7 @@ def start_finetuning(steps: int = 100, ram_limit_gb: float = 9.0) -> dict:
             "--steps", str(steps),
             "--ram-limit-gb", str(ram_limit_gb),
         ]
+        handle = log_file.open("w", encoding="utf-8")
         env = None
         try:
             import os
