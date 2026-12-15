@@ -132,12 +132,13 @@ class SemanticIndex:
         if not query:
             return []
         try:
-            self.index_pending(max_chunks=1000)
-            vector = np.asarray(self._encode([query])[0], dtype=np.float32)
             with self.knowledge._connect() as db:
                 rows = db.execute("""SELECT c.title,c.source_url,c.content,v.vector_json
                     FROM chunk_vectors v JOIN chunks c ON c.id=v.chunk_id
                     WHERE v.model_name=?""", (self.model_name,)).fetchall()
+            if not rows:
+                return self.knowledge.search(query, limit=limit)
+            vector = np.asarray(self._encode([query])[0], dtype=np.float32)
             ranked = []
             for row in rows:
                 candidate = np.asarray(json.loads(row["vector_json"]), dtype=np.float32)
