@@ -193,7 +193,8 @@ async function rollbackFineTune(){
  try{const r=await fetch(base()+"/api/finetune/rollback",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Откат не удался");$("finetuneState").textContent="Откат выполнен";$("finetuneLog").textContent=d.message||"Перезапусти NEXUS.";await refreshFineTune()}
  catch(e){$("finetuneState").textContent="Ошибка отката: "+e.message;await refreshFineTune()}
 }
-\nasync function generatePractice(){
+
+async function generatePractice(){
  const topic=$("practiceTopic").value.trim();if(!topic)return;
  $("generatePractice").disabled=true;$("practiceTask").textContent="Готовлю задание по материалам базы…";$("practiceFeedback").textContent="";
  try{
