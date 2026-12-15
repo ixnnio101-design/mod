@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,9 @@ def plan_task(message: str) -> TaskPlan:
         for marker in calculation_markers:
             index = lowered.find(marker)
             if index >= 0:
-                expression = text[index + len(marker):].strip(" :—=?")
+                tail = text[index + len(marker):]
+                match = re.search(r"[0-9][0-9\\s()+\\-*/%.]*", tail)
+                expression = match.group(0).strip() if match else tail.strip(" :—=?")
                 break
         return TaskPlan(
             task_type="calculation",
