@@ -156,3 +156,83 @@ def test_api_exposes_model_research_practice_and_resource_routes():
     assert "/api/practice/generate" in paths
     assert "/api/practice/check" in paths
     assert "/api/system/resources" in paths
+
+
+
+def test_local_model_bounds_history_and_retrieved_context():
+    from nexus.local_model import LocalModel
+
+    captured = {}
+    class FakeLlama:
+        def create_chat_completion(self, messages, **kwargs):
+            captured["messages"] = messages
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    model = LocalModel()
+    model._model = FakeLlama()
+    model._backend = "llama.cpp GGUF"
+    history = [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": str(i) * 5000}
+        for i in range(12)
+    ]
+    assert model.reply(history, context="K" * 10000) == "ok"
+
+    payload = captured["messages"]
+    assert len(payload) <= 9
+    assert sum(len(item["content"]) for item in payload[1:]) <= 1000
+    assert payload[-1]["content"].endswith("11" * 500)
+    assert len(payload[0]["content"]) < 2400
+
+
+
+def test_local_model_falls_back_to_gguf_when_adapter_load_fails(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType
+    from nexus import local_model as local_model_module
+
+    class FakeLlama:
+        def create_chat_completion(self, **kwargs):
+            return {"choices": [{"message": {"content": "base model ready"}}]}
+
+    fake_backend = ModuleType("llama_cpp")
+    fake_backend.llama_supports_gpu_offload = lambda: False
+    fake_backend.Llama = lambda **kwargs: FakeLlama()
+    monkeypatch.setitem(sys.modules, "llama_cpp", fake_backend)
+
+    adapter_dir = tmp_path / "adapter"
+    adapter_dir.mkdir()
+    (adapter_dir / "adapter_config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(local_model_module, "ADAPTER_DIR", adapter_dir)
+
+    model = local_model_module.LocalModel()
+    model.model_path = tmp_path / "base.gguf"
+    model.model_path.write_bytes(b"test model placeholder")
+    monkeypatch.setattr(
+        model, "_load_hf_adapter",
+        lambda: (_ for _ in ()).throw(RuntimeError("adapter load failure")),
+    )
+
+    model._install_worker()
+
+    assert model.ready is True
+    assert model.status()["backend"] == "llama.cpp GGUF"
+    assert "adapter load failure" in model.status()["error"]
+    assert model.reply([{"role": "user", "content": "hello"}]) == "base model ready"
+
+
+
+def test_api_health_and_resource_endpoints_smoke():
+    from fastapi.testclient import TestClient
+    from nexus.api import app
+
+    client = TestClient(app)
+    health = client.get("/health")
+    resources = client.get("/api/system/resources")
+    model = client.get("/api/model/status")
+
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+    assert resources.status_code == 200
+    assert "system_ram_total_gb" in resources.json()
+    assert model.status_code == 200
+    assert "state" in model.json()

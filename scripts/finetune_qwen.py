@@ -54,14 +54,14 @@ def main() -> int:
                     examples.append({"prompt": prompt, "answer": answer})
             except (json.JSONDecodeError, AttributeError):
                 continue
-    if len(examples) < 30:
-        log(f"Need at least 30 valid examples; found {len(examples)}.")
+    if len(examples) < 50:
+        log(f"Need at least 50 valid examples; found {len(examples)}.")
         return 2
     random.shuffle(examples)
-    split = max(6, int(len(examples) * 0.2))
+    split = max(10, int(len(examples) * 0.2))
     validation, training = examples[:split], examples[split:]
-    if len(training) < 24:
-        log("Not enough training examples after validation split.")
+    if len(training) < 40:
+        log("Not enough training examples after validation split; need at least 40.")
         return 2
 
     process = psutil.Process()
@@ -94,12 +94,14 @@ def main() -> int:
         model_id, torch_dtype=torch.float32, low_cpu_mem_usage=True,
         attn_implementation="eager",
     )
+    check_memory()
     model.config.use_cache = False
     model.gradient_checkpointing_enable()
     if hasattr(model, "enable_input_require_grads"):
         model.enable_input_require_grads()
 
-    max_length = 384
+    # Keep complete answers and prompts; never silently train on truncated targets.
+    max_length = 512
 
     def encode(item):
         messages = [{"role": "user", "content": item["prompt"]}]
@@ -111,8 +113,8 @@ def main() -> int:
             prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         prompt_ids = tokenizer(prompt_text, add_special_tokens=False)["input_ids"]
         answer_ids = tokenizer(item["answer"] + (tokenizer.eos_token or ""), add_special_tokens=False)["input_ids"]
-        answer_ids = answer_ids[: max_length // 2]
-        prompt_ids = prompt_ids[-(max_length - len(answer_ids)) :]
+        if len(answer_ids) > max_length // 2 or len(prompt_ids) + len(answer_ids) > max_length:
+            return None
         ids = prompt_ids + answer_ids
         labels = [-100] * len(prompt_ids) + answer_ids
         return (
@@ -120,8 +122,16 @@ def main() -> int:
             torch.tensor([labels], dtype=torch.long),
         )
 
-    encoded_train = [encode(item) for item in training]
-    encoded_valid = [encode(item) for item in validation]
+    encoded_train = [pair for item in training if (pair := encode(item)) is not None]
+    encoded_valid = [pair for item in validation if (pair := encode(item)) is not None]
+    log(
+        f"Usable examples after length checks: {len(encoded_train)} train, "
+        f"{len(encoded_valid)} validation."
+    )
+    if len(encoded_train) < 40 or len(encoded_valid) < 10:
+        log("Too many examples exceed the 512-token sequence budget; need at least 40 train and 10 validation examples.")
+        return 2
+    check_memory()
     adapter_out = Path(args.adapter_out)
     adapter_out.parent.mkdir(parents=True, exist_ok=True)
     active_exists = (adapter_out / "adapter_config.json").is_file()
@@ -154,34 +164,36 @@ def main() -> int:
     check_memory()
     baseline = evaluate(encoded_valid)
     log(f"Baseline validation loss: {baseline:.6f}")
-    best_train = float("inf")
     optimizer.zero_grad(set_to_none=True)
     for step in range(1, args.steps + 1):
         ids, labels = random.choice(encoded_train)
         output = model(input_ids=ids, labels=labels)
-        loss = output.loss / 4
+        group_start = ((step - 1) // 4) * 4
+        group_size = min(4, args.steps - group_start)
+        loss = output.loss / group_size
         loss.backward()
         if step % 4 == 0 or step == args.steps:
             torch.nn.utils.clip_grad_norm_((p for p in model.parameters() if p.requires_grad), 1.0)
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
-        best_train = min(best_train, float(output.loss.detach()))
+        check_memory()
         if step == 1 or step % 10 == 0 or step == args.steps:
-            check_memory()
             log(f"step {step}/{args.steps} train_loss={float(output.loss.detach()):.6f} "
                 f"validation_loss=pending rss_gb={process.memory_info().rss / 1024**3:.2f}")
     candidate = evaluate(encoded_valid)
     log(f"Candidate validation loss: {candidate:.6f}")
     improvement = baseline - candidate
-    if candidate + 0.002 < baseline:
+    minimum_improvement = max(0.01, abs(baseline) * 0.01)
+    log(f"Required validation-loss improvement: {minimum_improvement:.6f}")
+    if improvement > minimum_improvement:
         candidate_dir = adapter_out.with_name(adapter_out.name + ".candidate")
         backup_dir = adapter_out.with_name(adapter_out.name + ".previous")
         if candidate_dir.exists():
             shutil.rmtree(candidate_dir)
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir)
         model.save_pretrained(candidate_dir, safe_serialization=True)
         if adapter_out.exists():
+            if backup_dir.exists():
+                shutil.rmtree(backup_dir)
             adapter_out.rename(backup_dir)
         try:
             candidate_dir.rename(adapter_out)

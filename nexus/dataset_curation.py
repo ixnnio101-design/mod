@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ class DatasetCuration:
 
     def __init__(self, path: Path = DB_PATH):
         self.path = Path(path)
+        self.review_lock = threading.RLock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""

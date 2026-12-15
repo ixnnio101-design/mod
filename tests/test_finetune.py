@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from nexus import finetune_manager
 
@@ -60,3 +61,50 @@ def test_adapter_rollback_swaps_current_and_previous_versions(tmp_path, monkeypa
     assert result["rolled_back"] is True
     assert '"old"' in (current / "adapter_config.json").read_text(encoding="utf-8")
     assert '"new"' in (previous / "adapter_config.json").read_text(encoding="utf-8")
+
+
+
+def test_finetune_uses_immutable_dataset_snapshot(tmp_path, monkeypatch):
+    class FakeProcess:
+        pid = 12345
+        def poll(self):
+            return None
+
+    captured = {}
+    def fake_popen(args, **kwargs):
+        captured["args"] = args
+        return FakeProcess()
+
+    monkeypatch.setattr(finetune_manager, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(finetune_manager, "DATASET", tmp_path / "data" / "approved.jsonl")
+    monkeypatch.setattr(finetune_manager, "RUN_DIR", tmp_path / "runs")
+    monkeypatch.setattr(finetune_manager, "ADAPTER_DIR", tmp_path / "adapter")
+    monkeypatch.setattr(finetune_manager, "_process", None)
+    monkeypatch.setattr(finetune_manager, "_log_path", None)
+    finetune_manager.DATA_DIR.mkdir(parents=True)
+    finetune_manager.DATASET.write_text(
+        "".join(json.dumps({"prompt": f"Question {i}", "answer": f"Answer {i}"}) + "\n" for i in range(50)),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(finetune_manager.subprocess, "Popen", fake_popen)
+
+    result = finetune_manager.start_finetuning(steps=10)
+    snapshot = Path(captured["args"][captured["args"].index("--dataset") + 1])
+    before = snapshot.read_bytes()
+    finetune_manager.add_example("An additional question", "An additional answer")
+
+    assert result["started"] is True
+    assert snapshot.exists()
+    assert snapshot.read_bytes() == before
+    assert snapshot.read_bytes() != finetune_manager.DATASET.read_bytes()
+
+
+
+def test_finetune_stats_ignores_non_object_jsonl_records(tmp_path, monkeypatch):
+    monkeypatch.setattr(finetune_manager, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(finetune_manager, "DATASET", tmp_path / "approved.jsonl")
+    finetune_manager.DATASET.write_text(
+        "[]\n" + json.dumps({"prompt": "Explain a constant", "answer": "A fixed value."}) + "\n",
+        encoding="utf-8",
+    )
+    assert finetune_manager.stats()["examples"] == 1

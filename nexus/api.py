@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 from typing import Literal
@@ -222,10 +221,18 @@ def prepare_dataset(request: CandidatePrepareRequest):
     )
     try:
         raw = local_model.reply([{"role": "user", "content": prompt}])
-        match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
-        if not match:
-            raise ValueError("Модель не вернула JSON.")
-        payload = json.loads(match.group(0))
+        decoder = json.JSONDecoder()
+        payload = None
+        for offset, character in enumerate(raw):
+            if character != "{":
+                continue
+            try:
+                payload, _ = decoder.raw_decode(raw[offset:])
+                break
+            except json.JSONDecodeError:
+                continue
+        if not isinstance(payload, dict):
+            raise ValueError("Модель не вернула корректный JSON-объект.")
         items = payload.get("items", [])
         if not isinstance(items, list):
             raise ValueError("Поле items должно быть списком.")
@@ -235,7 +242,10 @@ def prepare_dataset(request: CandidatePrepareRequest):
                 skipped += 1
                 continue
             ids = item.get("source_ids")
-            if not isinstance(ids, list) or not ids or any(sid not in source_map for sid in ids):
+            if (
+                not isinstance(ids, list) or not ids
+                or any(not isinstance(sid, str) or sid not in source_map for sid in ids)
+            ):
                 skipped += 1
                 continue
             sources = []
@@ -264,40 +274,56 @@ def prepare_dataset(request: CandidatePrepareRequest):
 
 @app.post("/api/dataset/candidates/{candidate_id}/edit")
 def edit_dataset_candidate(candidate_id: int, request: CandidateEditRequest):
-    try:
-        return {"candidate": curation.edit(candidate_id, request.prompt, request.answer)}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    with curation.review_lock:
+        try:
+            return {"candidate": curation.edit(candidate_id, request.prompt, request.answer)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/dataset/candidates/{candidate_id}/approve")
 def approve_dataset_candidate(candidate_id: int):
-    candidate = curation.get(candidate_id)
-    if not candidate:
-        raise HTTPException(status_code=404, detail="Кандидат не найден.")
-    if candidate["status"] != "pending":
-        raise HTTPException(status_code=409, detail="Кандидат уже проверен.")
-    try:
-        saved = add_example(candidate["prompt"], candidate["answer"])
-        if not saved.get("added"):
-            raise HTTPException(status_code=409, detail="Такой пример уже есть в обучающем наборе.")
-        reviewed = curation.set_status(candidate_id, "approved")
-        return {"candidate": reviewed, "finetune": saved, "stats": curation.stats()}
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except KeyError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    with curation.review_lock:
+        candidate = curation.get(candidate_id)
+        if not candidate:
+            raise HTTPException(status_code=404, detail="Кандидат не найден.")
+        if candidate["status"] != "pending":
+            raise HTTPException(status_code=409, detail="Кандидат уже проверен.")
+        try:
+            # Retry-safe if the JSONL append succeeded but the SQLite update did not.
+            saved = add_example(candidate["prompt"], candidate["answer"])
+            reviewed = curation.set_status(candidate_id, "approved")
+            return {
+                "candidate": reviewed,
+                "finetune": saved,
+                "already_in_dataset": not saved.get("added", False),
+                "stats": curation.stats(),
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except KeyError as exc:
+            latest = curation.get(candidate_id)
+            if latest and latest["status"] == "approved":
+                return {
+                    "candidate": latest,
+                    "finetune": {"added": False, "reason": "already_approved"},
+                    "already_in_dataset": True,
+                    "stats": curation.stats(),
+                }
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/dataset/candidates/{candidate_id}/reject")
 def reject_dataset_candidate(candidate_id: int):
-    try:
-        candidate = curation.set_status(candidate_id, "rejected")
-        return {"candidate": candidate, "stats": curation.stats()}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    with curation.review_lock:
+        try:
+            candidate = curation.set_status(candidate_id, "rejected")
+            return {"candidate": candidate, "stats": curation.stats()}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
 
 @app.post("/api/practice/generate")
 def generate_practice(request: PracticeRequest):
