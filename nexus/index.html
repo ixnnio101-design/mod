@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <meta name="description" content="NEXUS — локальный интеллектуальный помощник">
+  <title>NEXUS — AI workspace</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-row">
+        <a class="brand" href="#" aria-label="NEXUS home"><span class="brand-mark">N</span><span>NEXUS</span></a>
+        <button class="icon-button mobile-only" id="closeSidebar" aria-label="Закрыть меню">×</button>
+      </div>
+      <button class="new-chat" id="newChat"><span class="plus">＋</span> Новый чат <kbd>Ctrl K</kbd></button>
+      <label class="search-wrap"><span>⌕</span><input id="searchChats" type="search" placeholder="Поиск по чатам"></label>
+      <div class="sidebar-label">Недавние</div>
+      <nav class="chat-list" id="chatList" aria-label="История чатов"></nav>
+      <div class="sidebar-bottom">
+        <div class="local-status"><span class="status-dot"></span><span><b>Локальный режим</b><small id="connectionLabel">API не проверен</small></span></div>
+        <button class="profile-button" id="settingsButton"><span class="avatar">I</span><span><b>Настройки</b><small>Подключение и режимы</small></span><span class="chevron">›</span></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left"><button class="icon-button menu-button" id="openSidebar" aria-label="Открыть меню">☰</button><span class="topbar-title">Рабочее пространство</span></div>
+        <div class="topbar-right"><span class="model-pill"><span class="status-dot"></span>NEXUS Preview</span><button class="icon-button" id="topSettings" aria-label="Настройки">⚙</button></div>
+      </header>
+
+      <section class="conversation" id="conversation" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="welcome-orb"><span>N</span><i></i></div>
+          <div class="eyebrow">YOUR AI WORKSPACE</div>
+          <h1>С чего начнём?</h1>
+          <p class="welcome-copy">Исследуй идеи, разбирай сложные задачи и создавай проекты.<br>Это ранняя версия интерфейса NEXUS.</p>
+          <div class="suggestion-grid">
+            <button class="suggestion" data-prompt="Помоги разобраться в сложной теме и объясни её по шагам."><span class="suggestion-icon">✳</span><b>Разобраться в теме</b><small>Пошаговое объяснение сложных вопросов</small></button>
+            <button class="suggestion" data-prompt="Помоги спроектировать программный проект: архитектура, этапы и тесты."><span class="suggestion-icon">⌘</span><b>Спроектировать проект</b><small>Архитектура, код и тестирование</small></button>
+            <button class="suggestion" data-prompt="Проанализируй эту идею, найди слабые места и предложи улучшения."><span class="suggestion-icon">⌁</span><b>Проверить идею</b><small>Критический анализ и улучшения</small></button>
+            <button class="suggestion" data-prompt="Составь план решения сложной задачи и укажи, как проверить результат."><span class="suggestion-icon">◎</span><b>Решить задачу</b><small>Планирование и проверка результата</small></button>
+          </div>
+        </div>
+        <div class="messages" id="messages"></div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="composer" id="composer">
+          <textarea id="promptInput" rows="1" placeholder="Напиши сообщение NEXUS..." aria-label="Сообщение"></textarea>
+          <div class="composer-bottom">
+            <div class="composer-tools">
+              <button class="tool-button" id="modeButton" title="Режим обработки"><span>◈</span><span id="modeLabel">Локальный</span><span class="tiny-chevron">⌄</span></button>
+              <div class="mode-menu hidden" id="modeMenu">
+                <button data-mode="local"><b>Локальный</b><small>Только собственная модель</small></button>
+                <button data-mode="hybrid"><b>Гибридный</b><small>Внешние инструменты по запросу</small></button>
+              </div>
+            </div>
+            <div class="send-side"><span class="hint">Enter — отправить · Shift + Enter — новая строка</span><button class="send-button" id="sendButton" aria-label="Отправить сообщение">↑</button></div>
+          </div>
+        </div>
+        <p class="disclaimer">NEXUS может ошибаться. Проверяй важные результаты. Ранняя версия интерфейса.</p>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-panel">
+      <div class="modal-head"><div><div class="eyebrow">CONFIGURATION</div><h2 id="settingsTitle">Настройки NEXUS</h2></div><button class="icon-button" id="closeSettings" aria-label="Закрыть">×</button></div>
+      <label class="field-label" for="apiUrl">Адрес API</label>
+      <input class="text-field" id="apiUrl" type="url" value="http://127.0.0.1:8000" spellcheck="false">
+      <p class="field-help">Локальный адрес сервера NEXUS. Не отправляй сюда секретные ключи.</p>
+      <div class="settings-info"><span class="status-dot"></span><div><b>Состояние подключения</b><p id="apiStatus">Не проверено</p></div></div>
+      <div class="modal-actions"><button class="secondary-button" id="checkApi">Проверить соединение</button><button class="primary-button" id="saveSettings">Сохранить</button></div>
+    </div>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
