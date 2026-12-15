@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,7 @@ RUN_DIR = ROOT / "data" / "runs"
 ADAPTER_DIR = ROOT / "models" / "qwen3-lora"
 PREVIOUS_ADAPTER_DIR = ADAPTER_DIR.with_name(ADAPTER_DIR.name + ".previous")
 _lock = threading.Lock()
+_dataset_lock = threading.RLock()
 _process: subprocess.Popen | None = None
 _log_path: Path | None = None
 
@@ -25,16 +27,19 @@ def add_example(prompt: str, answer: str) -> dict:
         raise ValueError("Пример слишком длинный.")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     key = (prompt.casefold(), answer.casefold())
-    if DATASET.exists():
-        for line in DATASET.read_text(encoding="utf-8").splitlines():
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if (item.get("prompt", "").casefold(), item.get("answer", "").casefold()) == key:
-                return {"added": False, "reason": "duplicate", **stats()}
-    with DATASET.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"prompt": prompt, "answer": answer}, ensure_ascii=False) + "\n")
+    with _dataset_lock:
+        if DATASET.exists():
+            with DATASET.open(encoding="utf-8") as handle:
+                for line in handle:
+                    try:
+                        item = json.loads(line)
+                    except (json.JSONDecodeError, AttributeError):
+                        continue
+                    if (str(item.get("prompt", "")).casefold(), str(item.get("answer", "")).casefold()) == key:
+                        return {"added": False, "reason": "duplicate", **stats()}
+        with DATASET.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"prompt": prompt, "answer": answer}, ensure_ascii=False) + "\\n")
+            handle.flush()
     return {"added": True, **stats()}
 
 
@@ -75,9 +80,14 @@ def start_finetuning(steps: int = 100, ram_limit_gb: float = 9.0) -> dict:
         RUN_DIR.mkdir(parents=True, exist_ok=True)
         log_file = RUN_DIR / "latest-lora-training.log"
         handle = log_file.open("w", encoding="utf-8")
+        # Freeze the exact dataset used by this run. Later approvals must not
+        # mutate the input while the trainer is reading it.
+        snapshot = RUN_DIR / f"approved-{time.time_ns()}.jsonl"
+        with _dataset_lock:
+            snapshot.write_bytes(DATASET.read_bytes())
         args = [
             sys.executable, str(ROOT / "scripts" / "finetune_qwen.py"),
-            "--dataset", str(DATASET),
+            "--dataset", str(snapshot),
             "--adapter-out", str(ADAPTER_DIR),
             "--steps", str(steps),
             "--ram-limit-gb", str(ram_limit_gb),
