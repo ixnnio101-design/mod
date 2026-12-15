@@ -235,7 +235,10 @@ def prepare_dataset(request: CandidatePrepareRequest):
                 skipped += 1
                 continue
             ids = item.get("source_ids")
-            if not isinstance(ids, list) or not ids or any(sid not in source_map for sid in ids):
+            if (
+                not isinstance(ids, list) or not ids
+                or any(not isinstance(sid, str) or sid not in source_map for sid in ids)
+            ):
                 skipped += 1
                 continue
             sources = []
