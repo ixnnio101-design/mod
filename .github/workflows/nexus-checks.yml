@@ -3,7 +3,7 @@ on:
   push:
     paths: ["app/**", "nexus/**", "scripts/**", "tests/**", "requirements.txt", "pyproject.toml", "setup.bat", "install-cuda.bat", ".github/workflows/nexus-checks.yml"]
   pull_request:
-    paths: ["app/**", "nexus/**", "scripts/**", "tests/**", "requirements.txt", "pyproject.toml", ".github/workflows/nexus-checks.yml"]
+    paths: ["app/**", "nexus/**", "scripts/**", "tests/**", "requirements.txt", "pyproject.toml", "setup.bat", "install-cuda.bat", ".github/workflows/nexus-checks.yml"]
   workflow_dispatch:
 permissions:
   contents: read
