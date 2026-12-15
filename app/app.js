@@ -118,7 +118,7 @@ async function generatePractice(){
   const r=await fetch(base()+"/api/practice/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({topic})});
   const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось создать задание");
   currentTask=d.task;$("practiceTask").textContent=d.task;
-  if(d.sources?.length)$("practiceTask").textContent+="\\n\\nМатериалы: "+d.sources.map(s=>s.title+" — "+s.url).join(" | ");
+  if(d.sources?.length)$("practiceTask").textContent+="\n\nМатериалы: "+d.sources.map(s=>s.title+" — "+s.url).join(" | ");
  }catch(e){$("practiceTask").textContent="Ошибка: "+e.message}
  finally{$("generatePractice").disabled=false}
 }
@@ -128,7 +128,7 @@ async function checkPractice(){
  try{
   const r=await fetch(base()+"/api/practice/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:currentTask,answer})});
   const d=await r.json();if(!r.ok)throw Error(d.detail||"Проверка не удалась");
-  $("practiceFeedback").textContent=d.feedback+"\\n\\n"+d.note;
+  $("practiceFeedback").textContent=d.feedback+"\n\n"+d.note;
  }catch(e){$("practiceFeedback").textContent="Ошибка: "+e.message}
  finally{$("checkPractice").disabled=false}
 }
