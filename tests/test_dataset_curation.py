@@ -126,3 +126,48 @@ def test_concurrent_example_adds_do_not_duplicate_jsonl(tmp_path, monkeypatch):
     assert sum(bool(item["added"]) for item in results) == 1
     rows = (tmp_path / "approved.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(rows) == 1
+
+
+
+def test_approve_and_reject_are_serialized(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from fastapi.testclient import TestClient
+    from nexus import api
+    from nexus.dataset_curation import DatasetCuration
+
+    store = DatasetCuration(tmp_path / "curation.sqlite3")
+    candidate = store.add("Explain gravity", "Gravity attracts masses.", source())["candidate"]
+    monkeypatch.setattr(api, "curation", store)
+    entered = Event()
+    release = Event()
+    appended = []
+
+    def slow_add(prompt, answer):
+        appended.append((prompt, answer))
+        entered.set()
+        assert release.wait(timeout=5)
+        return {"added": True, "examples": 1}
+
+    monkeypatch.setattr(api, "add_example", slow_add)
+    approve_client = TestClient(api.app)
+    reject_client = TestClient(api.app)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approval = pool.submit(
+            approve_client.post,
+            f"/api/dataset/candidates/{candidate['id']}/approve",
+        )
+        assert entered.wait(timeout=5)
+        rejection = pool.submit(
+            reject_client.post,
+            f"/api/dataset/candidates/{candidate['id']}/reject",
+        )
+        release.set()
+        approved_response = approval.result(timeout=5)
+        rejected_response = rejection.result(timeout=5)
+
+    assert approved_response.status_code == 200
+    assert rejected_response.status_code == 404
+    assert store.get(candidate["id"])["status"] == "approved"
+    assert len(appended) == 1
