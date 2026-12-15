@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -31,6 +32,10 @@ def extract_document(filename: str, data: bytes) -> tuple[str, str]:
             raise ValueError(f"Не удалось прочитать PDF: {exc}") from exc
     else:
         try:
+            with ZipFile(BytesIO(data)) as archive:
+                members = archive.infolist()
+                if len(members) > 2000 or sum(item.file_size for item in members) > 50 * 1024 * 1024:
+                    raise ValueError("DOCX распаковывается в слишком большой объём данных.")
             from docx import Document
             document = Document(BytesIO(data))
             parts = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
