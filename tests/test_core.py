@@ -145,3 +145,14 @@ def test_local_model_reports_missing_without_loading_runtime():
     model = LocalModel()
     assert model.ready is False
     assert model.status()["state"] in {"not_installed", "downloaded"}
+
+
+def test_api_exposes_model_research_practice_and_resource_routes():
+    from nexus.api import app
+
+    paths = {route.path for route in app.routes}
+    assert "/api/model/install" in paths
+    assert "/api/research" in paths
+    assert "/api/practice/generate" in paths
+    assert "/api/practice/check" in paths
+    assert "/api/system/resources" in paths
