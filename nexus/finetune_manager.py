@@ -38,7 +38,7 @@ def add_example(prompt: str, answer: str) -> dict:
                     if (str(item.get("prompt", "")).casefold(), str(item.get("answer", "")).casefold()) == key:
                         return {"added": False, "reason": "duplicate", **stats()}
         with DATASET.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"prompt": prompt, "answer": answer}, ensure_ascii=False) + "\\n")
+            handle.write(json.dumps({"prompt": prompt, "answer": answer}, ensure_ascii=False) + "\n")
             handle.flush()
     return {"added": True, **stats()}
 
