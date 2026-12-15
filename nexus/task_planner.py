@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from nexus.skills import get_skill
+
 
 @dataclass(frozen=True)
 class TaskPlan:
@@ -33,7 +35,7 @@ def plan_task(message: str) -> TaskPlan:
             steps=("Проверить арифметическое выражение", "Вычислить безопасным калькулятором", "Объяснить результат"),
             tool="calculator",
             tool_args={"expression": expression},
-            system_hint="Покажи вычисление прозрачно. Не меняй результат инструмента.",
+            system_hint=get_skill("calculation").system_prompt,
         )
 
     research_markers = ("найди", "поищи", "исследуй", "актуальн", "последние данные", "источники", "search the web", "research")
@@ -43,7 +45,7 @@ def plan_task(message: str) -> TaskPlan:
             steps=("Найти свежие публичные источники", "Сохранить найденные материалы в базу знаний", "Сформировать ответ с источниками"),
             tool="research",
             tool_args={"query": text},
-            system_hint="Отделяй подтверждённые сведения от выводов. Указывай URL источников.",
+            system_hint=get_skill("research").system_prompt,
         )
 
     code_markers = ("напиши код", "исправь код", "программ", "python", "javascript", "java", "c++", "код")
@@ -51,13 +53,13 @@ def plan_task(message: str) -> TaskPlan:
         return TaskPlan(
             task_type="programming",
             steps=("Определить требования и ограничения", "Спроектировать минимальное решение", "Проверить крайние случаи"),
-            system_hint="Работай как инженер ПО: указывай допущения, совместимость, ошибки и тесты. Не утверждай, что код запускался, если он не запускался.",
+            system_hint=get_skill("programming").system_prompt,
         )
 
     return TaskPlan(
         task_type="general",
         steps=("Определить цель запроса", "Подобрать релевантные знания и инструменты", "Подготовить ответ и проверить согласованность"),
-        system_hint="Отвечай точно, отмечай неопределённость и не выдумывай выполненные действия.",
+        system_hint=get_skill("general").system_prompt,
     )
 
 
