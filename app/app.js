@@ -185,7 +185,8 @@ async function prepareDataset(){
  catch(e){$("datasetNote").textContent="Ошибка подготовки: "+e.message}
  finally{$("prepareDataset").disabled=false}
 }
-\nasync function generatePractice(){
+
+async function generatePractice(){
  const topic=$("practiceTopic").value.trim();if(!topic)return;
  $("generatePractice").disabled=true;$("practiceTask").textContent="Готовлю задание по материалам базы…";$("practiceFeedback").textContent="";
  try{
@@ -219,7 +220,8 @@ $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView(
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
-$("prepareDataset").onclick=prepareDataset;$("refreshCandidates").onclick=refreshCandidates;\n$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
+$("prepareDataset").onclick=prepareDataset;$("refreshCandidates").onclick=refreshCandidates;
+$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
 $("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
 render();check();
 })();
