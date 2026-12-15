@@ -70,7 +70,8 @@ def run_agent(
     else:
         messages = list(history[-12:])
         messages.append({"role": "user", "content": message})
-        answer = model.reply(messages, context=context, system_hint=plan.system_hint,\n                             temperature=route["temperature"], max_tokens=route["max_tokens"])
+        answer = model.reply(messages, context=context, system_hint=plan.system_hint,
+                             temperature=route["temperature"], max_tokens=route["max_tokens"])
 
     sources = []
     for item in passages:
