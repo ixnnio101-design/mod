@@ -53,6 +53,42 @@ class ResearchRequest(BaseModel):
     max_results: int = Field(default=5, ge=1, le=8)
 
 
+
+@app.get("/api/system/resources")
+def system_resources():
+    try:
+        import psutil
+        process = psutil.Process()
+        memory = psutil.virtual_memory()
+        result = {
+            "process_ram_mb": round(process.memory_info().rss / (1024 * 1024)),
+            "system_ram_used_gb": round((memory.total - memory.available) / (1024 ** 3), 2),
+            "system_ram_total_gb": round(memory.total / (1024 ** 3), 2),
+            "system_ram_available_gb": round(memory.available / (1024 ** 3), 2),
+            "cpu_percent": psutil.cpu_percent(interval=None),
+            "gpu": None,
+        }
+    except ImportError:
+        result = {"process_ram_mb": None, "system_ram_used_gb": None,
+                  "system_ram_total_gb": None, "system_ram_available_gb": None,
+                  "cpu_percent": None, "gpu": None}
+    try:
+        gpu = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=2, check=True,
+        ).stdout.strip().splitlines()[0].split(",")
+        result["gpu"] = {
+            "name": gpu[0].strip(),
+            "vram_used_mb": int(gpu[1].strip()),
+            "vram_total_mb": int(gpu[2].strip()),
+            "utilization_percent": int(gpu[3].strip()),
+        }
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        pass
+    return result
+
+
 @app.get("/health")
 def health():
     return {
