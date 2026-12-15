@@ -94,6 +94,7 @@ def test_finetune_uses_immutable_dataset_snapshot(tmp_path, monkeypatch):
     finetune_manager.add_example("An additional question", "An additional answer")
 
     assert result["started"] is True
+    assert "--checkpoint-dir" in captured["args"]
     assert snapshot.exists()
     assert snapshot.read_bytes() == before
     assert snapshot.read_bytes() != finetune_manager.DATASET.read_bytes()
@@ -108,3 +109,64 @@ def test_finetune_stats_ignores_non_object_jsonl_records(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     assert finetune_manager.stats()["examples"] == 1
+
+
+
+def test_lora_checkpoint_round_trip_restores_optimizer_and_step(tmp_path):
+    import torch
+    from nexus.finetune_checkpoint import load_checkpoint, save_checkpoint
+
+    model = torch.nn.Linear(2, 1)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
+    loss = model(torch.ones((1, 2))).sum()
+    loss.backward()
+    optimizer.step()
+    metadata = {"model": "tiny-test", "dataset_sha256": "abc", "steps": 20}
+
+    class AdapterSaver:
+        def save_pretrained(self, path, safe_serialization=True):
+            path.mkdir(parents=True)
+            (path / "adapter_config.json").write_text("{}", encoding="utf-8")
+
+    checkpoint = tmp_path / "checkpoint"
+    save_checkpoint(
+        checkpoint, model=AdapterSaver(), optimizer=optimizer, torch=torch,
+        metadata=metadata, step=8, baseline_loss=1.25,
+    )
+    restored_optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
+    restored = load_checkpoint(
+        checkpoint, expected_metadata=metadata, optimizer=restored_optimizer, torch=torch
+    )
+
+    assert restored["step"] == 8
+    assert restored["baseline_loss"] == 1.25
+    assert Path(restored["adapter_path"]).is_dir()
+    assert restored_optimizer.state_dict()["state"]
+
+
+def test_lora_checkpoint_rejects_changed_dataset_or_settings(tmp_path):
+    import torch
+    from nexus.finetune_checkpoint import load_checkpoint, save_checkpoint
+
+    model = torch.nn.Linear(2, 1)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
+
+    class AdapterSaver:
+        def save_pretrained(self, path, safe_serialization=True):
+            path.mkdir(parents=True)
+            (path / "adapter_config.json").write_text("{}", encoding="utf-8")
+
+    checkpoint = tmp_path / "checkpoint"
+    save_checkpoint(
+        checkpoint, model=AdapterSaver(), optimizer=optimizer, torch=torch,
+        metadata={"dataset_sha256": "original"}, step=5, baseline_loss=0.9,
+    )
+    try:
+        load_checkpoint(
+            checkpoint, expected_metadata={"dataset_sha256": "changed"},
+            optimizer=torch.optim.AdamW(model.parameters(), lr=0.01), torch=torch,
+        )
+    except ValueError as exc:
+        assert "does not match" in str(exc)
+    else:
+        raise AssertionError("Mismatched checkpoint must not be resumed")
