@@ -27,7 +27,7 @@ function showView(v){
  view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
  $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
  $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
- if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune()},3000)}
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshCandidates();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune()},3000)}
  else if(poll){clearInterval(poll);poll=null}
 }
 function append(role,content){const c=current();c.messages.push({role,content});save();render()}
@@ -148,7 +148,44 @@ async function stopFineTune(){
  catch(e){$("finetuneLog").textContent=e.message}
 }
 
-async function generatePractice(){
+
+async function refreshCandidates(){
+ try{
+  const r=await fetch(base()+"/api/dataset/candidates?status=pending");const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось загрузить кандидатов");
+  const s=d.stats||{};$("datasetStats").textContent="Ожидают: "+(s.pending||0)+" · одобрено: "+(s.approved||0)+" · отклонено: "+(s.rejected||0);
+  const host=$("candidateList");host.replaceChildren();
+  if(!d.candidates.length){const p=document.createElement("p");p.className="muted";p.textContent="Нет черновиков на проверку.";host.append(p);return}
+  d.candidates.forEach(candidate=>{
+   const card=document.createElement("div");card.className="sourceItem";
+   const heading=document.createElement("b");heading.textContent="Кандидат #"+candidate.id;card.append(heading);
+   const promptLabel=document.createElement("label");promptLabel.textContent="Вопрос";card.append(promptLabel);
+   const prompt=document.createElement("textarea");prompt.rows=2;prompt.value=candidate.prompt;prompt.maxLength=8000;card.append(prompt);
+   const answerLabel=document.createElement("label");answerLabel.textContent="Ответ";card.append(answerLabel);
+   const answer=document.createElement("textarea");answer.rows=4;answer.value=candidate.answer;answer.maxLength=12000;card.append(answer);
+   const sourceTitle=document.createElement("p");sourceTitle.textContent="Источники и подтверждающие фрагменты:";card.append(sourceTitle);
+   (candidate.sources||[]).forEach(source=>{
+    const a=document.createElement("a");a.href=source.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=source.title||source.url;card.append(a);
+    const evidence=document.createElement("p");evidence.className="muted";evidence.textContent=source.evidence||"";card.append(evidence);
+   });
+   const actions=document.createElement("div");actions.className="actions";
+   const edit=document.createElement("button");edit.textContent="Сохранить правки";
+   edit.onclick=async()=>{edit.disabled=true;try{const r=await fetch(base()+"/api/dataset/candidates/"+candidate.id+"/edit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.value,answer:answer.value})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Ошибка");$("datasetNote").textContent="Правки сохранены для кандидата #"+candidate.id;await refreshCandidates()}catch(e){$("datasetNote").textContent=e.message}finally{edit.disabled=false}};
+   const approve=document.createElement("button");approve.className="primary";approve.textContent="✓ Одобрить для обучения";
+   approve.onclick=async()=>{approve.disabled=true;try{const r=await fetch(base()+"/api/dataset/candidates/"+candidate.id+"/approve",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Ошибка");$("datasetNote").textContent="Кандидат #"+candidate.id+" добавлен в проверенный обучающий набор.";await refreshCandidates();await refreshFineTune()}catch(e){$("datasetNote").textContent=e.message;approve.disabled=false}};
+   const reject=document.createElement("button");reject.textContent="Отклонить";
+   reject.onclick=async()=>{reject.disabled=true;try{const r=await fetch(base()+"/api/dataset/candidates/"+candidate.id+"/reject",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Ошибка");await refreshCandidates()}catch(e){$("datasetNote").textContent=e.message;reject.disabled=false}};
+   actions.append(edit,approve,reject);card.append(actions);host.append(card);
+  });
+ }catch(e){$("datasetNote").textContent="Ошибка списка кандидатов: "+e.message}
+}
+async function prepareDataset(){
+ const topic=$("datasetTopic").value.trim();if(!topic)return;
+ $("prepareDataset").disabled=true;$("datasetNote").textContent="Модель готовит черновики по найденным материалам…";
+ try{const r=await fetch(base()+"/api/dataset/prepare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({topic,max_candidates:4})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Не удалось подготовить набор");$("datasetNote").textContent="Создано черновиков: "+d.created+" · пропущено: "+d.skipped+". "+d.note;await refreshCandidates()}
+ catch(e){$("datasetNote").textContent="Ошибка подготовки: "+e.message}
+ finally{$("prepareDataset").disabled=false}
+}
+\nasync function generatePractice(){
  const topic=$("practiceTopic").value.trim();if(!topic)return;
  $("generatePractice").disabled=true;$("practiceTask").textContent="Готовлю задание по материалам базы…";$("practiceFeedback").textContent="";
  try{
@@ -182,7 +219,7 @@ $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView(
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
-$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
+$("prepareDataset").onclick=prepareDataset;$("refreshCandidates").onclick=refreshCandidates;\n$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
 $("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
 render();check();
 })();
