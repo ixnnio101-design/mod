@@ -188,7 +188,7 @@ class LocalModel:
                 "ставь ссылки [1], [2] рядом с соответствующими утверждениями. Если источников недостаточно, скажи об этом."
             )
             if context:
-                system += "\n\nKNOWLEDGE (retrieved passages):\n" + context[:1200]
+                system += "\n\nKNOWLEDGE (retrieved passages):\n" + context[:2200]
             payload = [{"role": "system", "content": system}]
             payload.extend(self._bounded_history(messages))
             if tokenizer is not None:

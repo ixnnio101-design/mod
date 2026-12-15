@@ -76,18 +76,61 @@ class KnowledgeBase:
         return added
 
     def search(self, query: str, limit: int = 5) -> list[dict]:
-        terms = re.findall(r"[\w]{2,}", query, flags=re.UNICODE)[:12]
+        """Hybrid lexical retrieval: BM25 term matching + exact phrase signal.
+
+        Reciprocal-rank fusion avoids mixing incomparable raw BM25 scores with
+        phrase-match scores. Results are diversified to avoid filling the
+        context window with chunks from one page.
+        """
+        terms = list(dict.fromkeys(re.findall(r"[\w]{2,}", query.casefold(), flags=re.UNICODE)))[:16]
         if not terms:
             return []
         expression = " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
+        phrase_expression = '"' + " ".join(terms).replace('"', '""') + '"'
+        cap = max(1, min(int(limit), 10))
         with self._connect() as db:
-            rows = db.execute("""
-                SELECT c.title,c.source_url,c.content,bm25(chunks_fts) AS rank
+            lexical = db.execute("""
+                SELECT c.id,c.title,c.source_url,c.content,bm25(chunks_fts) AS rank
                 FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid
                 WHERE chunks_fts MATCH ?
                 ORDER BY rank LIMIT ?
-            """, (expression, max(1, min(limit, 10)))).fetchall()
-        return [dict(row) for row in rows]
+            """, (expression, cap * 8)).fetchall()
+            try:
+                phrase = db.execute("""
+                    SELECT c.id,c.title,c.source_url,c.content,bm25(chunks_fts) AS rank
+                    FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid
+                    WHERE chunks_fts MATCH ?
+                    ORDER BY rank LIMIT ?
+                """, (phrase_expression, cap * 4)).fetchall()
+            except sqlite3.OperationalError:
+                phrase = []
+
+        fused: dict[int, dict] = {}
+        # Reciprocal-rank fusion is robust to score scale differences.
+        for method_name, rows in (("bm25", lexical), ("phrase", phrase)):
+            for position, row in enumerate(rows, 1):
+                item = fused.setdefault(int(row["id"]), {
+                    "title": row["title"], "source_url": row["source_url"],
+                    "content": row["content"], "retrieval_score": 0.0,
+                    "retrieval_methods": [],
+                })
+                item["retrieval_score"] += 1.0 / (60 + position)
+                item["retrieval_methods"].append(method_name)
+
+        ranked = sorted(fused.values(), key=lambda item: item["retrieval_score"], reverse=True)
+        selected, deferred, source_counts = [], [], {}
+        for item in ranked:
+            url = item["source_url"]
+            if source_counts.get(url, 0) < 2 and len(selected) < cap:
+                selected.append(item)
+                source_counts[url] = source_counts.get(url, 0) + 1
+            else:
+                deferred.append(item)
+        selected.extend(deferred[:max(0, cap - len(selected))])
+        for item in selected:
+            item["retrieval_score"] = round(item["retrieval_score"], 6)
+            item["retrieval_methods"] = sorted(set(item["retrieval_methods"]))
+        return selected
 
     def stats(self) -> dict:
         with self._connect() as db:

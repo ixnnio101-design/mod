@@ -78,3 +78,16 @@ node --check app/app.js
 ## Limitations
 
 Qwen3 0.6B is a compact model, not a frontier model. RAG improves access to material saved by research but cannot guarantee factual correctness. Web search may be rate-limited or unavailable; source quality must be checked. Fine-tuning is supervised adaptation, not autonomous self-improvement. A 0.6B model remains limited, validation loss is only a proxy for answer quality, and a small or biased dataset can still cause regressions. Use diverse, accurate examples and test the resulting model manually.
+
+
+## Production engineering additions
+
+The production-modernization branch adds hybrid BM25 + exact-phrase retrieval with reciprocal-rank fusion, source diversification, a bounded evidence context, and privacy-preserving operational metrics at `/api/ops/metrics`. Chat telemetry stores timing and aggregate metadata only; prompt and answer text are not persisted.
+
+A repeatable local regression benchmark is available:
+
+```bash
+python scripts/evaluate_nexus.py --dataset data/evaluation/my-cases.jsonl --report data/evaluation/report.json
+```
+
+The JSONL dataset is user-curated and should contain reviewed cases with `query`, `expected_contains`, and optional `expected_not_contains` / `require_citation` fields. The deterministic evaluator is useful for regression checks, not a semantic or general-intelligence score. See [production architecture notes](docs/PRODUCTION_ARCHITECTURE.md) for research references, security principles, and limitations.

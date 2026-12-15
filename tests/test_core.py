@@ -181,7 +181,7 @@ def test_local_model_bounds_history_and_retrieved_context():
     assert len(payload) <= 9
     assert sum(len(item["content"]) for item in payload[1:]) <= 1000
     assert payload[-1]["content"].endswith("11" * 500)
-    assert len(payload[0]["content"]) < 2400
+    assert len(payload[0]["content"]) < 2700
 
 
 
