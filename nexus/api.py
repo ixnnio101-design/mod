@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from nexus.knowledge import KnowledgeBase
 from nexus.model_manager import model as local_model
 from nexus.research import research_topic
-from nexus.training_manager import start_training, training_status, stop_training
+from nexus.training_manager import start_training, training_status, stop_training\nfrom nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning
 
 ROOT = Path(__file__).resolve().parents[1]
 knowledge = KnowledgeBase()
@@ -41,7 +41,7 @@ class TrainingRequest(BaseModel):
 
 
 
-class PracticeRequest(BaseModel):
+class FineTuneExampleRequest(BaseModel):\n    prompt: str = Field(min_length=3, max_length=8000)\n    answer: str = Field(min_length=2, max_length=12000)\n\n\nclass FineTuneRequest(BaseModel):\n    steps: int = Field(default=100, ge=10, le=10000)\n    ram_limit_gb: float = Field(default=9.0, ge=4.0, le=12.0)\n\n\nclass PracticeRequest(BaseModel):
     topic: str = Field(min_length=2, max_length=400)
 
 
@@ -223,3 +223,29 @@ def get_training_status():
 @app.post("/api/training/stop")
 def halt_training():
     return stop_training()
+
+
+@app.post("/api/finetune/examples")
+def save_finetune_example(request: FineTuneExampleRequest):
+    try:
+        return add_example(request.prompt, request.answer)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/finetune/status")
+def get_finetune_status():
+    return finetune_status()
+
+
+@app.post("/api/finetune/start")
+def begin_finetuning(request: FineTuneRequest):
+    try:
+        return start_finetuning(request.steps, request.ram_limit_gb)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/finetune/stop")
+def halt_finetuning():
+    return stop_finetuning()
