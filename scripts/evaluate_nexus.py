@@ -57,8 +57,8 @@ def main() -> int:
         if not query:
             raise ValueError(f"Empty query in case {index}")
         passages = knowledge.search(query, limit=5)
-        context = "\\n\\n".join(
-            f"[{position}] {item['title']}\\nURL: {item['source_url']}\\n{item['content']}"
+        context = "\n\n".join(
+            f"[{position}] {item['title']}\nURL: {item['source_url']}\n{item['content']}"
             for position, item in enumerate(passages, 1)
         )
         started = time.perf_counter()
