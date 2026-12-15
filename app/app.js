@@ -54,7 +54,8 @@ async function send(raw){
   append("assistant",answer);
   const row=$("messages").querySelector(".message.assistant:last-child");
   if(row){const controls=document.createElement("div");controls.className="actions";
-   for(const [rating,label] of [[1,"Полезно"],[-1,"Не помогло"]]){const button=document.createElement("button");button.textContent=label;button.onclick=async()=>{button.disabled=true;try{const r=await fetch(base()+"/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rating,task_type:d.task_type||"general"})});if(!r.ok)throw Error("feedback error");button.textContent="Учтено"}catch{button.disabled=false}};controls.append(button)}
+   for(const [rating,label] of [[1,"Полезно"],[-1,"Не помогло"]]){const button=document.createElement("button");button.textContent=label;button.onclick=async()=>{button.disabled=true;try{const correction=rating<0?(window.prompt("Если можешь, введи исправленный ответ. Он попадёт только в очередь на ручное одобрение:")||""):"";
+    const r=await fetch(base()+"/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rating,task_type:d.task_type||"general",prompt:message,answer:d.answer||"",correction})});if(!r.ok)throw Error("feedback error");button.textContent="Учтено";await refreshMemory()}catch{button.disabled=false}};controls.append(button)}
    row.append(controls)
   }
  }catch(e){append("assistant","Не удалось получить ответ: "+e.message);setStatus(false,"Проверь API и локальную модель")}
@@ -129,6 +130,15 @@ async function refreshMemory(){
    line.append(text,remove);host.append(line)
   });
   $("memoryNote").textContent="Оценки ответов: "+d.feedback.positive+" положительных · "+d.feedback.negative+" отрицательных. Записи памяти добавляются только вручную.";
+  const fr=await fetch(base()+"/api/feedback");if(!fr.ok)throw Error("feedback queue unavailable");const fd=await fr.json();const queue=$("feedbackCorrections");queue.replaceChildren();
+  if(!fd.items.length){const p=document.createElement("p");p.textContent="Пока нет исправлений от пользователя.";queue.append(p)}
+  fd.items.forEach(item=>{const card=document.createElement("div");card.className="sourceItem";
+   const prompt=document.createElement("p");prompt.textContent="Запрос: "+item.prompt;
+   const correction=document.createElement("p");correction.textContent="Исправление: "+item.correction;
+   const approve=document.createElement("button");approve.className="primary";approve.textContent="Добавить исправление в набор обучения";
+   approve.onclick=async()=>{approve.disabled=true;try{const r=await fetch(base()+"/api/feedback/"+item.id+"/approve",{method:"POST"});const result=await r.json();if(!r.ok)throw Error(result.detail||"approval failed");approve.textContent=result.dataset.added?"Добавлено":"Уже есть";}catch(e){$("memoryNote").textContent=e.message;approve.disabled=false}};
+   card.append(prompt,correction,approve);queue.append(card);
+  });
  }catch(e){$("memoryNote").textContent="Не удалось загрузить память: "+e.message}
 }
 async function saveMemory(){
