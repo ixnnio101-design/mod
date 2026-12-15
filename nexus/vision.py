@@ -34,9 +34,10 @@ def answer_image(data: bytes, question: str) -> dict:
 
     try:
         from PIL import Image
-        image = Image.open(BytesIO(data)).convert("RGB")
+        image = Image.open(BytesIO(data))
         if image.width * image.height > 20_000_000:
             raise ValueError("Разрешение изображения превышает 20 мегапикселей.")
+        image = image.convert("RGB")
     except ValueError:
         raise
     except Exception as exc:
