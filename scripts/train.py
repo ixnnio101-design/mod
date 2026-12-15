@@ -63,11 +63,12 @@ def main():
   max_start=len(src)-cfg.seq_len-1; starts=torch.randint(0,max_start+1,(a.batch_size,))
   x=torch.stack([src[i:i+cfg.seq_len] for i in starts]); y=torch.stack([src[i+1:i+cfg.seq_len+1] for i in starts])
   return x.to(device),y.to(device)
+ val_batches=[batch(val) for _ in range(8)]
  @torch.no_grad()
  def evaluate():
   model.eval(); values=[]
-  for _ in range(8):
-   x,y=batch(val); _,loss=model(x,y); values.append(loss.item())
+  for x,y in val_batches:
+   _,loss=model(x,y); values.append(loss.item())
   model.train(); return sum(values)/len(values)
  baseline=evaluate() if old else float("inf"); best=baseline
  print(f"Device: {device}; RAM budget: {a.ram_limit_gb:.1f} GB")
