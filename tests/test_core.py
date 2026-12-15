@@ -218,3 +218,21 @@ def test_local_model_falls_back_to_gguf_when_adapter_load_fails(tmp_path, monkey
     assert model.status()["backend"] == "llama.cpp GGUF"
     assert "adapter load failure" in model.status()["error"]
     assert model.reply([{"role": "user", "content": "hello"}]) == "base model ready"
+
+
+
+def test_api_health_and_resource_endpoints_smoke():
+    from fastapi.testclient import TestClient
+    from nexus.api import app
+
+    client = TestClient(app)
+    health = client.get("/health")
+    resources = client.get("/api/system/resources")
+    model = client.get("/api/model/status")
+
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+    assert resources.status_code == 200
+    assert "system_ram_total_gb" in resources.json()
+    assert model.status_code == 200
+    assert "state" in model.json()
