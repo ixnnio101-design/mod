@@ -153,8 +153,8 @@ def generate_practice(request: PracticeRequest):
     passages = knowledge.search(request.topic, limit=5)
     if not passages:
         raise HTTPException(status_code=404, detail="В базе пока нет материалов по этой теме. Сначала исследуй тему.")
-    context = "\\n\\n".join(
-        f"[{i}] {p['title']}\\n{p['content']}" for i, p in enumerate(passages, 1)
+    context = "\n\n".join(
+        f"[{i}] {p['title']}\n{p['content']}" for i, p in enumerate(passages, 1)
     )
     prompt = (
         "Составь одно содержательное практическое задание по теме: " + request.topic
@@ -177,14 +177,14 @@ def check_practice(request: PracticeCheckRequest):
     if not local_model.ready:
         raise HTTPException(status_code=503, detail="Сначала установи локальную модель.")
     passages = knowledge.search(request.task, limit=5)
-    context = "\\n\\n".join(
-        f"[{i}] {p['title']}\\n{p['content']}" for i, p in enumerate(passages, 1)
+    context = "\n\n".join(
+        f"[{i}] {p['title']}\n{p['content']}" for i, p in enumerate(passages, 1)
     )
     prompt = (
         "Проверь ответ ученика на задание. Не ставь школьную оценку и не выдавай уверенность "
         "там, где источников мало. Раздели ответ на: что верно, что требует исправления, "
-        "чего не хватает, пример улучшения.\\nЗадание:\\n" + request.task
-        + "\\nОтвет ученика:\\n" + request.answer
+        "чего не хватает, пример улучшения.\nЗадание:\n" + request.task
+        + "\nОтвет ученика:\n" + request.answer
     )
     try:
         feedback = local_model.reply([{"role": "user", "content": prompt}], context=context)
