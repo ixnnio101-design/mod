@@ -27,7 +27,7 @@ function showView(v){
  view=v;$("conversation").classList.toggle("hidden",v!=="chat");$("learningView").classList.toggle("hidden",v!=="learning");
  $("chatFooter").classList.toggle("hidden",v!=="chat");$("chatTab").classList.toggle("selected",v==="chat");
  $("learningTab").classList.toggle("selected",v==="learning");$("headerTitle").textContent=v==="chat"?"Рабочее пространство":"Центр развития NEXUS";
- if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshCandidates();refreshSemantic();refreshMemory();refreshAgent();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune();refreshSemantic()},5000)}
+ if(v==="learning"){refreshModel();refreshKnowledge();refreshTraining();refreshFineTune();refreshResources();refreshCandidates();refreshSemantic();refreshMemory();refreshAgent();refreshVision();if(!poll)poll=setInterval(()=>{refreshModel();refreshKnowledge();refreshResources();refreshFineTune();refreshSemantic()},5000)}
  else if(poll){clearInterval(poll);poll=null}
 }
 function append(role,content){const c=current();c.messages.push({role,content});save();render()}
@@ -85,6 +85,18 @@ async function refreshResources(){
   $("gpuVram").textContent=d.gpu?Math.round(d.gpu.vram_used_mb/1024*10)/10+" / "+Math.round(d.gpu.vram_total_mb/1024*10)/10+" GB":"—";
   $("gpuUsage").textContent=d.gpu?d.gpu.name+" · "+d.gpu.utilization_percent+"%":"NVIDIA-SMI недоступен";
  }catch{$("resourceNote").textContent="Мониторинг недоступен: проверь psutil и драйвер GPU."}
+}
+async function refreshVision(){
+ try{const r=await fetch(base()+"/api/vision/status");if(!r.ok)throw Error("API error");const d=await r.json();
+  $("visionNote").textContent=d.configured?("Модель: "+d.model+" · "+(d.loaded?"загружена":"будет загружена при первом запросе")+" · CPU"):"Vision отключён. Укажи NEXUS_VISION_MODEL=Salesforce/blip-vqa-base и перезапусти NEXUS.";
+ }catch(e){$("visionNote").textContent="Vision статус недоступен: "+e.message}
+}
+async function askVision(){
+ const file=$("visionFile").files[0],question=$("visionQuestion").value.trim();if(!file||!question){$("visionNote").textContent="Выбери изображение и задай вопрос.";return}
+ const form=new FormData();form.append("file",file);form.append("question",question);$("askVision").disabled=true;$("visionNote").textContent="Vision-модель анализирует изображение на CPU…";
+ try{const r=await fetch(base()+"/api/vision/ask",{method:"POST",body:form});const d=await r.json();if(!r.ok)throw Error(d.detail||"Анализ не удался");$("visionNote").textContent="Ответ ("+d.model+"): "+d.answer}
+ catch(e){$("visionNote").textContent="Ошибка vision: "+e.message}
+ finally{$("askVision").disabled=false}
 }
 async function ingestDocument(){
  const file=$("documentFile").files[0];if(!file){$("documentNote").textContent="Сначала выбери файл.";return}
@@ -278,7 +290,7 @@ $("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsM
 $("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};
 $("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;
 $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
-$("ingestDocument").onclick=ingestDocument;$("indexSemantic").onclick=indexSemantic;$("refreshSemantic").onclick=refreshSemantic;$("saveMemory").onclick=saveMemory;$("memoryContent").onkeydown=e=>{if(e.key==="Enter")saveMemory()};
+$("askVision").onclick=askVision;$("ingestDocument").onclick=ingestDocument;$("indexSemantic").onclick=indexSemantic;$("refreshSemantic").onclick=refreshSemantic;$("saveMemory").onclick=saveMemory;$("memoryContent").onkeydown=e=>{if(e.key==="Enter")saveMemory()};
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
