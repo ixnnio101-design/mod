@@ -86,6 +86,14 @@ async function refreshResources(){
   $("gpuUsage").textContent=d.gpu?d.gpu.name+" · "+d.gpu.utilization_percent+"%":"NVIDIA-SMI недоступен";
  }catch{$("resourceNote").textContent="Мониторинг недоступен: проверь psutil и драйвер GPU."}
 }
+async function ingestDocument(){
+ const file=$("documentFile").files[0];if(!file){$("documentNote").textContent="Сначала выбери файл.";return}
+ const form=new FormData();form.append("file",file);$("ingestDocument").disabled=true;$("documentNote").textContent="Извлекаю текст и сохраняю в локальную базу…";
+ try{const r=await fetch(base()+"/api/documents/ingest",{method:"POST",body:form});const d=await r.json();if(!r.ok)throw Error(d.detail||"Импорт не удался");
+  $("documentNote").textContent="Импортирован: "+d.filename+" · символов: "+d.characters_extracted+" · новых фрагментов: "+d.chunks_added;await refreshKnowledge();
+ }catch(e){$("documentNote").textContent="Ошибка импорта: "+e.message}
+ finally{$("ingestDocument").disabled=false}
+}
 async function refreshSemantic(){
  try{const r=await fetch(base()+"/api/knowledge/semantic-status");if(!r.ok)throw Error("API error");const d=await r.json();
   $("semanticIndexed").textContent=d.indexed+" / "+d.chunks;$("semanticPending").textContent=d.pending;
@@ -270,7 +278,7 @@ $("settingsButton").onclick=settings;$("closeSettings").onclick=()=>$("settingsM
 $("saveSettings").onclick=()=>{localStorage.setItem(S,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));$("settingsModal").classList.add("hidden");check()};
 $("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.add("open");$("closeSidebar").onclick=closeSide;
 $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
-$("indexSemantic").onclick=indexSemantic;$("refreshSemantic").onclick=refreshSemantic;$("saveMemory").onclick=saveMemory;$("memoryContent").onkeydown=e=>{if(e.key==="Enter")saveMemory()};
+$("ingestDocument").onclick=ingestDocument;$("indexSemantic").onclick=indexSemantic;$("refreshSemantic").onclick=refreshSemantic;$("saveMemory").onclick=saveMemory;$("memoryContent").onkeydown=e=>{if(e.key==="Enter")saveMemory()};
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
