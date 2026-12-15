@@ -1,5 +1,0 @@
-{
-  "ui.rotoraddon.group": "Rotor reaction isolation",
-  "ui.rotoraddon.isolate_off_axis_reaction": "Isolate transverse reaction",
-  "ui.rotoraddon.isolate_off_axis_reaction.tooltip": "Stops transverse angular reaction from being constrained into the motor base. A one-sided stabilizer holds the rotor frame aligned. Linear joint forces and axial motor reaction are not disabled."
-}

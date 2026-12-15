@@ -1,5 +1,9 @@
-.gradle/
-build/
-run/
-*.iml
-.idea/
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.pt
+*.pth
+data/corpus/*.txt
+data/checkpoints/*.pt
+.env
