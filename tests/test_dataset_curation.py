@@ -55,11 +55,18 @@ def test_dataset_api_keeps_generated_examples_pending_until_approval(tmp_path, m
     ]))
     monkeypatch.setattr(api, "local_model", SimpleNamespace(
         ready=True,
-        reply=lambda messages: json.dumps({"items": [{
-            "prompt": "What does a for loop do?",
-            "answer": "It iterates over items in an iterable.",
-            "source_ids": ["S2"],
-        }]}),
+        reply=lambda messages: "Result: " + json.dumps({"items": [
+            {
+                "prompt": "What does a for loop do?",
+                "answer": "It iterates over items in an iterable.",
+                "source_ids": ["S2"],
+            },
+            {
+                "prompt": "Malformed source reference",
+                "answer": "This must be skipped.",
+                "source_ids": [{}],
+            },
+        ]}) + " end",
     ))
     approved = []
     def fake_add(prompt, answer):
@@ -71,6 +78,7 @@ def test_dataset_api_keeps_generated_examples_pending_until_approval(tmp_path, m
     response = client.post("/api/dataset/prepare", json={"topic": "Python", "max_candidates": 2})
     assert response.status_code == 200, response.text
     assert response.json()["created"] == 1
+    assert response.json()["skipped"] == 1
     pending = client.get("/api/dataset/candidates?status=pending").json()
     assert len(pending["candidates"]) == 1
     assert pending["candidates"][0]["status"] == "pending"
