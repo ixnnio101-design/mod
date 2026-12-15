@@ -64,11 +64,25 @@ class LocalModel:
             return {"started": True, "state": self._state}
 
     def _install_worker(self) -> None:
+        adapter_warning = None
         try:
             if (ADAPTER_DIR / "adapter_config.json").is_file():
                 self._state = "loading"
-                self._load_hf_adapter()
-                return
+                try:
+                    self._load_hf_adapter()
+                    return
+                except Exception as exc:
+                    # A broken or memory-heavy adapter must not make the base
+                    # local model unusable. Fall back to the known GGUF runtime.
+                    adapter_warning = (
+                        "LoRA adapter could not be loaded; using the base GGUF model instead. "
+                        + str(exc)
+                    )
+                    with self._lock:
+                        self._model = None
+                        self._tokenizer = None
+                        self._backend = "not_loaded"
+                        self._gpu_layers = 0
 
             model_path = self.model_path
             if not model_path.is_file():
@@ -112,11 +126,14 @@ class LocalModel:
                 self._backend = "llama.cpp GGUF"
                 self._gpu_layers = gpu_layers
                 self._state = "ready"
-                self._error = None
+                self._error = adapter_warning
         except Exception as exc:
             with self._lock:
                 self._state = "error"
-                self._error = str(exc)
+                self._error = (
+                    f"{adapter_warning} Base GGUF load also failed: {exc}"
+                    if adapter_warning else str(exc)
+                )
 
     def _load_hf_adapter(self) -> None:
         try:
