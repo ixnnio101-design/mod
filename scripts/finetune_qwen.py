@@ -7,9 +7,13 @@ import random
 import shutil
 import sys
 import hashlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from nexus.finetune_checkpoint import clear_checkpoint, find_checkpoint, load_checkpoint, save_checkpoint
-from pathlib import Path
 
 
 def log(message: str) -> None:
