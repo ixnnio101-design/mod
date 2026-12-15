@@ -17,3 +17,5 @@ torch>=2.4,<3
 transformers>=4.51,<5
 peft>=0.15,<1
 accelerate>=1.6,<2
+pypdf>=5,<7
+python-docx>=1.1,<2
