@@ -181,7 +181,8 @@ $("checkApi").onclick=check;$("openSidebar").onclick=()=>$("sidebar").classList.
 $("chatTab").onclick=()=>showView("chat");$("learningTab").onclick=()=>showView("learning");
 $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkPractice;$("installModel").onclick=installModel;$("refreshModel").onclick=refreshModel;$("refreshKnowledge").onclick=refreshKnowledge;$("researchButton").onclick=research;
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
-$("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;\n$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
+$("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
+$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
 $("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
 render();check();
 })();
