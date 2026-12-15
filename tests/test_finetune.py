@@ -31,3 +31,13 @@ def test_finetune_dataset_is_jsonl(tmp_path, monkeypatch):
     row = json.loads((tmp_path / "approved.jsonl").read_text(encoding="utf-8"))
     assert row["prompt"] == "Что такое масса?"
     assert row["answer"].startswith("Масса")
+
+
+def test_api_exposes_real_finetuning_routes():
+    from nexus.api import app
+
+    paths = {route.path for route in app.routes}
+    assert "/api/finetune/examples" in paths
+    assert "/api/finetune/status" in paths
+    assert "/api/finetune/start" in paths
+    assert "/api/finetune/stop" in paths
