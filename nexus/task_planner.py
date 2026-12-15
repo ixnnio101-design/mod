@@ -32,7 +32,7 @@ def plan_task(message: str) -> TaskPlan:
                 break
         return TaskPlan(
             task_type="calculation",
-            steps=("Проверить арифметическое выражение", "Вычислить безопасным калькулятором", "Объяснить результат"),
+            steps=get_skill("calculation").checklist,
             tool="calculator",
             tool_args={"expression": expression},
             system_hint=get_skill("calculation").system_prompt,
@@ -42,7 +42,7 @@ def plan_task(message: str) -> TaskPlan:
     if any(marker in lowered for marker in research_markers):
         return TaskPlan(
             task_type="research",
-            steps=("Найти свежие публичные источники", "Сохранить найденные материалы в базу знаний", "Сформировать ответ с источниками"),
+            steps=get_skill("research").checklist,
             tool="research",
             tool_args={"query": text},
             system_hint=get_skill("research").system_prompt,
@@ -52,13 +52,13 @@ def plan_task(message: str) -> TaskPlan:
     if any(marker in lowered for marker in code_markers):
         return TaskPlan(
             task_type="programming",
-            steps=("Определить требования и ограничения", "Спроектировать минимальное решение", "Проверить крайние случаи"),
+            steps=get_skill("programming").checklist,
             system_hint=get_skill("programming").system_prompt,
         )
 
     return TaskPlan(
         task_type="general",
-        steps=("Определить цель запроса", "Подобрать релевантные знания и инструменты", "Подготовить ответ и проверить согласованность"),
+        steps=get_skill("general").checklist,
         system_hint=get_skill("general").system_prompt,
     )
 
