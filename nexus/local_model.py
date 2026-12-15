@@ -26,6 +26,7 @@ class LocalModel:
         self._error: str | None = None
         self._downloaded_path: str | None = None
         self._gpu_layers = 0
+        self._backend = "not_loaded"
         if self.model_path.is_file():
             self._state = "downloaded"
 
@@ -44,7 +45,8 @@ class LocalModel:
             "size_mb": round(self.model_path.stat().st_size / (1024 * 1024)) if self.model_path.is_file() else None,
             "gpu_layers": self._gpu_layers,
             "backend": self._backend,
-            "adapter_active": adapter_active,
+            "adapter_available": adapter_active,
+            "adapter_active": self._backend == "Transformers + LoRA (CPU)",
             "error": self._error,
         }
 
