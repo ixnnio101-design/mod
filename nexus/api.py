@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, UploadFile, File
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -20,6 +20,7 @@ from nexus.memory_store import MemoryStore
 from nexus.semantic_index import SemanticIndex
 from nexus.tool_cache import ToolCache
 from nexus.document_ingest import extract_document, MAX_UPLOAD_BYTES
+from nexus import vision
 import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -467,6 +468,24 @@ def check_practice(request: PracticeCheckRequest):
         "sources": [{"title": p["title"], "url": p["source_url"]} for p in passages],
         "note": "Автоматическая обратная связь модели, не независимая экспертная оценка.",
     }
+
+
+@app.get("/api/vision/status")
+def vision_status():
+    return vision.status()
+
+
+@app.post("/api/vision/ask")
+def ask_about_image(file: UploadFile = File(...), question: str = Form(...)):
+    try:
+        data = file.file.read(8 * 1024 * 1024 + 1)
+        return vision.answer_image(data, question)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    finally:
+        file.file.close()
 
 
 @app.post("/api/documents/ingest")
