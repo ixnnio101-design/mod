@@ -145,7 +145,7 @@ class LocalModel:
             self._error = None
 
     @staticmethod
-    def _bounded_history(messages: list[dict], max_chars: int = 1500, max_messages: int = 8) -> list[dict]:
+    def _bounded_history(messages: list[dict], max_chars: int = 1000, max_messages: int = 8) -> list[dict]:
         remaining = max_chars
         bounded = []
         for message in reversed(messages[-max_messages:]):
@@ -171,7 +171,7 @@ class LocalModel:
                 "ставь ссылки [1], [2] рядом с соответствующими утверждениями. Если источников недостаточно, скажи об этом."
             )
             if context:
-                system += "\n\nKNOWLEDGE (retrieved passages):\n" + context[:1800]
+                system += "\n\nKNOWLEDGE (retrieved passages):\n" + context[:1200]
             payload = [{"role": "system", "content": system}]
             payload.extend(self._bounded_history(messages))
             if tokenizer is not None:
