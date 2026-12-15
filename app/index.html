@@ -11,6 +11,9 @@
 <p>Отдельная multilingual embedding-модель индексирует сохранённые фрагменты. Поиск комбинирует смысловую близость и локальную базу. Cross-encoder reranker можно включить отдельно через настройки запуска.</p>
 <div class="metrics"><div><small>Проиндексировано</small><b id="semanticIndexed">—</b></div><div><small>Ожидает</small><b id="semanticPending">—</b></div><div><small>Reranker</small><b id="semanticReranker">—</b></div></div>
 <div class="actions"><button id="indexSemantic" class="primary">Построить семантический индекс</button><button id="refreshSemantic">Обновить статус</button></div><small id="semanticNote" class="muted">Первый запуск скачает embedding-модель. Она работает на CPU и не занимает VRAM.</small></article>
+<article class="panel"><div class="panelHead"><h2>Импорт документов</h2><span class="miniTag">Локальная обработка</span></div>
+<p>Извлечение текста из TXT, Markdown, PDF и DOCX. Файлы не отправляются во внешние сервисы; извлечённый текст попадает в локальную базу знаний.</p>
+<div class="researchRow"><input id="documentFile" type="file" accept=".txt,.md,.pdf,.docx"><button id="ingestDocument" class="primary">Импортировать</button></div><div id="documentNote" class="muted">Максимальный размер — 10 МБ.</div></article>
 <article class="panel"><div class="panelHead"><h2>Долговременная память</h2><span class="miniTag">Только с твоего разрешения</span></div>
 <p>Сохраняй предпочтения и полезные факты вручную. NEXUS будет находить подходящие записи при ответах. Переписки автоматически в память не записываются.</p>
 <div class="researchRow"><input id="memoryCategory" maxlength="40" value="general" placeholder="Категория"><input id="memoryContent" maxlength="2000" placeholder="Что сохранить в памяти"><button id="saveMemory" class="primary">Сохранить</button></div>
