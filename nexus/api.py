@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 from nexus.knowledge import KnowledgeBase
 from nexus.model_manager import model as local_model
 from nexus.research import research_topic
-from nexus.training_manager import start_training, training_status, stop_training\nfrom nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning
+from nexus.training_manager import start_training, training_status, stop_training
+from nexus.finetune_manager import add_example, start_finetuning, status as finetune_status, stop as stop_finetuning
 
 ROOT = Path(__file__).resolve().parents[1]
 knowledge = KnowledgeBase()
@@ -41,7 +42,17 @@ class TrainingRequest(BaseModel):
 
 
 
-class FineTuneExampleRequest(BaseModel):\n    prompt: str = Field(min_length=3, max_length=8000)\n    answer: str = Field(min_length=2, max_length=12000)\n\n\nclass FineTuneRequest(BaseModel):\n    steps: int = Field(default=100, ge=10, le=10000)\n    ram_limit_gb: float = Field(default=9.0, ge=4.0, le=12.0)\n\n\nclass PracticeRequest(BaseModel):
+class FineTuneExampleRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=8000)
+    answer: str = Field(min_length=2, max_length=12000)
+
+
+class FineTuneRequest(BaseModel):
+    steps: int = Field(default=100, ge=10, le=10000)
+    ram_limit_gb: float = Field(default=9.0, ge=4.0, le=12.0)
+
+
+class PracticeRequest(BaseModel):
     topic: str = Field(min_length=2, max_length=400)
 
 
