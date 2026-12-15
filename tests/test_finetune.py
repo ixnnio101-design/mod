@@ -97,3 +97,14 @@ def test_finetune_uses_immutable_dataset_snapshot(tmp_path, monkeypatch):
     assert snapshot.exists()
     assert snapshot.read_bytes() == before
     assert snapshot.read_bytes() != finetune_manager.DATASET.read_bytes()
+
+
+
+def test_finetune_stats_ignores_non_object_jsonl_records(tmp_path, monkeypatch):
+    monkeypatch.setattr(finetune_manager, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(finetune_manager, "DATASET", tmp_path / "approved.jsonl")
+    finetune_manager.DATASET.write_text(
+        "[]\\n" + json.dumps({"prompt": "Explain a constant", "answer": "A fixed value."}) + "\\n",
+        encoding="utf-8",
+    )
+    assert finetune_manager.stats()["examples"] == 1
