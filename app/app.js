@@ -115,9 +115,9 @@ async function stopTraining(){try{const r=await fetch(base()+"/api/training/stop
 async function refreshFineTune(){
  try{
   const r=await fetch(base()+"/api/finetune/status");if(!r.ok)throw Error("API error");const d=await r.json();
-  $("finetuneDatasetState").textContent="Проверенных примеров: "+d.examples+" · минимум для запуска: "+d.minimum_examples+" · адаптер: "+(d.adapter_exists?"сохранён":"ещё нет");
+  $("finetuneDatasetState").textContent="Проверенных примеров: "+d.examples+" · минимум для запуска: "+d.minimum_examples+" · адаптер: "+(d.adapter_exists?"сохранён":"ещё нет")+" · предыдущая версия: "+(d.previous_adapter_exists?"есть":"нет");
   $("finetuneState").textContent=d.running?"Дообучение выполняется":d.return_code===0?"Последний запуск завершён":d.examples<d.minimum_examples?"Нужно добавить примеры":"Готово к запуску";
-  $("finetuneDot").classList.toggle("active",d.running);$("startFinetune").disabled=d.running||d.examples<d.minimum_examples;$("stopFinetune").disabled=!d.running;
+  $("finetuneDot").classList.toggle("active",d.running);$("startFinetune").disabled=d.running||d.examples<d.minimum_examples;$("stopFinetune").disabled=!d.running;$("rollbackFinetune").disabled=d.running||!d.previous_adapter_exists;
   $("finetuneLog").textContent=d.log||"Журнал пока пуст.";
  }catch(e){$("finetuneState").textContent="API недоступен";$("finetuneLog").textContent=e.message}
 }
@@ -186,7 +186,14 @@ async function prepareDataset(){
  finally{$("prepareDataset").disabled=false}
 }
 
-async function generatePractice(){
+
+async function rollbackFineTune(){
+ if(!confirm("Заменить текущий LoRA-адаптер предыдущей сохранённой версией? После этого потребуется перезапустить NEXUS."))return;
+ $("rollbackFinetune").disabled=true;
+ try{const r=await fetch(base()+"/api/finetune/rollback",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.detail||"Откат не удался");$("finetuneState").textContent="Откат выполнен";$("finetuneLog").textContent=d.message||"Перезапусти NEXUS.";await refreshFineTune()}
+ catch(e){$("finetuneState").textContent="Ошибка отката: "+e.message;await refreshFineTune()}
+}
+\nasync function generatePractice(){
  const topic=$("practiceTopic").value.trim();if(!topic)return;
  $("generatePractice").disabled=true;$("practiceTask").textContent="Готовлю задание по материалам базы…";$("practiceFeedback").textContent="";
  try{
@@ -221,7 +228,7 @@ $("generatePractice").onclick=generatePractice;$("checkPractice").onclick=checkP
 $("researchQuery").onkeydown=e=>{if(e.key==="Enter")research()};
 $("startTraining").onclick=startTraining;$("stopTraining").onclick=stopTraining;$("refreshTraining").onclick=refreshTraining;
 $("prepareDataset").onclick=prepareDataset;$("refreshCandidates").onclick=refreshCandidates;
-$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("refreshFinetune").onclick=refreshFineTune;
+$("saveFinetuneExample").onclick=saveFinetuneExample;$("startFinetune").onclick=startFineTune;$("stopFinetune").onclick=stopFineTune;$("rollbackFinetune").onclick=rollbackFineTune;$("refreshFinetune").onclick=refreshFineTune;
 $("ramInput").oninput=()=>$("ramValue").textContent=$("ramInput").value+" ГБ";
 render();check();
 })();
