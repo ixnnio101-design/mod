@@ -6,6 +6,9 @@ import os
 import random
 import shutil
 import sys
+import hashlib
+
+from nexus.finetune_checkpoint import clear_checkpoint, find_checkpoint, load_checkpoint, save_checkpoint
 from pathlib import Path
 
 
@@ -19,6 +22,7 @@ def main() -> int:
     parser.add_argument("--adapter-out", required=True)
     parser.add_argument("--steps", type=int, default=100)
     parser.add_argument("--ram-limit-gb", type=float, default=9.0)
+    parser.add_argument("--checkpoint-dir", required=True)
     args = parser.parse_args()
     if not 10 <= args.steps <= 10000:
         raise SystemExit("--steps must be between 10 and 10000")
@@ -85,6 +89,18 @@ def main() -> int:
             )
 
     model_id = "Qwen/Qwen3-0.6B"
+    dataset_hash = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+    checkpoint_dir = Path(args.checkpoint_dir)
+    checkpoint_exists = find_checkpoint(checkpoint_dir) is not None
+    checkpoint_metadata = {
+        "model_id": model_id,
+        "dataset_sha256": dataset_hash,
+        "target_steps": args.steps,
+        "max_length": 512,
+        "lora": {"r": 8, "alpha": 16, "dropout": 0.05, "targets": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]},
+        "gradient_accumulation": 4,
+        "learning_rate": 8e-5,
+    }
     log(f"Loading {model_id} on CPU in FP32; GPU is deliberately disabled for predictable memory use.")
     tokenizer = AutoTokenizer.from_pretrained(model_id, use_fast=True)
     if tokenizer.pad_token_id is None:
@@ -135,7 +151,11 @@ def main() -> int:
     adapter_out = Path(args.adapter_out)
     adapter_out.parent.mkdir(parents=True, exist_ok=True)
     active_exists = (adapter_out / "adapter_config.json").is_file()
-    if active_exists:
+    if checkpoint_exists:
+        checkpoint_path = find_checkpoint(checkpoint_dir)
+        log(f"Resuming interrupted training from checkpoint: {checkpoint_path}")
+        model = PeftModel.from_pretrained(model, str(checkpoint_path / "adapter"), is_trainable=True)
+    elif active_exists:
         log("Continuing from the currently accepted LoRA adapter.")
         model = PeftModel.from_pretrained(model, str(adapter_out), is_trainable=True)
     else:
@@ -161,21 +181,40 @@ def main() -> int:
         model.train()
         return sum(losses) / max(1, len(losses))
 
-    check_memory()
-    baseline = evaluate(encoded_valid)
-    log(f"Baseline validation loss: {baseline:.6f}")
     optimizer.zero_grad(set_to_none=True)
-    for step in range(1, args.steps + 1):
+    if checkpoint_exists:
+        restored = load_checkpoint(
+            checkpoint_dir, expected_metadata=checkpoint_metadata, optimizer=optimizer, torch=torch
+        )
+        start_step = restored["step"]
+        baseline = restored["baseline_loss"]
+        log(f"Checkpoint restored at micro-step {start_step}/{args.steps}; baseline loss={baseline:.6f}.")
+        if start_step > args.steps:
+            raise ValueError("Checkpoint step exceeds the configured total step count.")
+    else:
+        check_memory()
+        baseline = evaluate(encoded_valid)
+        start_step = 0
+        log(f"Baseline validation loss: {baseline:.6f}")
+    for step in range(start_step + 1, args.steps + 1):
         ids, labels = random.choice(encoded_train)
         output = model(input_ids=ids, labels=labels)
         group_start = ((step - 1) // 4) * 4
         group_size = min(4, args.steps - group_start)
         loss = output.loss / group_size
         loss.backward()
-        if step % 4 == 0 or step == args.steps:
+        optimizer_updated = step % 4 == 0 or step == args.steps
+        if optimizer_updated:
             torch.nn.utils.clip_grad_norm_((p for p in model.parameters() if p.requires_grad), 1.0)
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
+            optimizer_step = (step + 3) // 4
+            if optimizer_step % 5 == 0 or step == args.steps:
+                save_checkpoint(
+                    checkpoint_dir, model=model, optimizer=optimizer, torch=torch,
+                    metadata=checkpoint_metadata, step=step, baseline_loss=baseline,
+                )
+                log(f"Recovery checkpoint saved at step {step}/{args.steps}.")
         check_memory()
         if step == 1 or step % 10 == 0 or step == args.steps:
             log(f"step {step}/{args.steps} train_loss={float(output.loss.detach()):.6f} "
@@ -211,6 +250,8 @@ def main() -> int:
             f"candidate={candidate:.6f}, improvement={improvement:.6f}). "
             "Existing adapter remains unchanged."
         )
+    clear_checkpoint(checkpoint_dir)
+    log("Training completed; temporary recovery checkpoints removed.")
     return 0
 
 
