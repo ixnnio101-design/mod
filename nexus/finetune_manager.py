@@ -48,6 +48,10 @@ def stats() -> dict:
                         count += 1
                 except json.JSONDecodeError:
                     pass
+    try:
+        dataset_display = str(DATASET.relative_to(ROOT))
+    except ValueError:
+        dataset_display = str(DATASET)
     return {
         "examples": count,
         "minimum_examples": 12,
