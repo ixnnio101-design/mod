@@ -67,12 +67,21 @@ def main() -> int:
     process = psutil.Process()
     budget = int(args.ram_limit_gb * 1024**3)
 
+    min_system_available = 1.5 * 1024**3
+
     def check_memory() -> None:
         used = process.memory_info().rss
+        available = psutil.virtual_memory().available
         if used > budget:
             raise MemoryError(
-                f"RAM budget exceeded: process uses {used / 1024**3:.2f} GiB, "
-                f"limit is {args.ram_limit_gb:.2f} GiB. Active adapter was not changed."
+                f"Process RAM budget exceeded: {used / 1024**3:.2f} GiB used, "
+                f"limit {args.ram_limit_gb:.2f} GiB. Active adapter was not changed."
+            )
+        if available < min_system_available:
+            raise MemoryError(
+                f"System has only {available / 1024**3:.2f} GiB RAM available; "
+                "training stopped to preserve 1.5 GiB for Windows and other processes. "
+                "Active adapter was not changed."
             )
 
     model_id = "Qwen/Qwen3-0.6B"
@@ -80,6 +89,7 @@ def main() -> int:
     tokenizer = AutoTokenizer.from_pretrained(model_id, use_fast=True)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
+    check_memory()
     model = AutoModelForCausalLM.from_pretrained(
         model_id, torch_dtype=torch.float32, low_cpu_mem_usage=True,
         attn_implementation="eager",
@@ -175,14 +185,14 @@ def main() -> int:
             adapter_out.rename(backup_dir)
         try:
             candidate_dir.rename(adapter_out)
-        except Exception:
+        except BaseException:
             if backup_dir.exists() and not adapter_out.exists():
                 backup_dir.rename(adapter_out)
             raise
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir)
         log(f"Quality gate: accepted adapter (validation loss improved by {improvement:.6f}).")
         log(f"Active adapter saved to {adapter_out}.")
+        if backup_dir.exists():
+            log(f"Previous accepted adapter retained for rollback at {backup_dir}.")
     else:
         log(
             f"Quality gate: rejected candidate (baseline={baseline:.6f}, "
