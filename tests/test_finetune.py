@@ -104,7 +104,7 @@ def test_finetune_stats_ignores_non_object_jsonl_records(tmp_path, monkeypatch):
     monkeypatch.setattr(finetune_manager, "DATA_DIR", tmp_path)
     monkeypatch.setattr(finetune_manager, "DATASET", tmp_path / "approved.jsonl")
     finetune_manager.DATASET.write_text(
-        "[]\\n" + json.dumps({"prompt": "Explain a constant", "answer": "A fixed value."}) + "\\n",
+        "[]\n" + json.dumps({"prompt": "Explain a constant", "answer": "A fixed value."}) + "\n",
         encoding="utf-8",
     )
     assert finetune_manager.stats()["examples"] == 1
