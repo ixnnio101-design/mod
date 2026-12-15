@@ -47,3 +47,36 @@ def test_invalid_vocabulary_size():
     except ValueError:
         return
     raise AssertionError("Expected vocabulary size validation")
+
+
+def test_training_script_smoke(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parents[1]
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "sample.txt").write_text("Привет, NEXUS. " * 100, encoding="utf-8")
+    checkpoint = tmp_path / "nexus.pt"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(project_root / "scripts" / "train.py"),
+            "--data", str(corpus),
+            "--out", str(checkpoint),
+            "--steps", "1",
+            "--eval-every", "1",
+            "--seq-len", "16",
+            "--dim", "16",
+            "--layers", "1",
+            "--heads", "4",
+            "--batch-size", "1",
+        ],
+        cwd=project_root,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert checkpoint.is_file()
